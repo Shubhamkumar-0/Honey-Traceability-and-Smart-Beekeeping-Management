@@ -15,7 +15,7 @@
           <div class="col-md-8 auth-content">
             <span class="eyebrow">Profile</span>
             <h1 class="h2 mt-2">Your account details</h1>
-            <p class="text-muted mb-4">Update your profile information below.</p>
+            <p class="text-muted mb-4">Update your profile information below. Public display of your name is optional and off by default.</p>
             <form method="post">{% csrf_token %}{% include "includes/form_fields.html" %}<button class="btn btn-forest mt-2" type="submit">Save changes</button></form>
           </div>
         </div>

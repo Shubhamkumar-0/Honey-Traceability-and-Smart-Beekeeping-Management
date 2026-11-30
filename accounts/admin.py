@@ -17,5 +17,5 @@ class HoneyChainUserAdmin(UserAdmin):
 
 @admin.register(BeekeeperProfile)
 class BeekeeperProfileAdmin(admin.ModelAdmin):
-    list_display = ("user", "location", "registered_at")
+    list_display = ("user", "location", "public_name_visible", "registered_at")
     search_fields = ("user__username", "user__email", "location")

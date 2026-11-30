@@ -6,7 +6,16 @@ from .models import BatchAssignment, HoneyBatch, QRCodeRecord, TraceabilityEvent
 class TraceabilityEventInline(admin.TabularInline):
     model = TraceabilityEvent
     extra = 0
-    readonly_fields = ("event_type", "occurred_at", "location", "responsible_user", "description", "created_at")
+    readonly_fields = (
+        "event_type",
+        "occurred_at",
+        "location",
+        "responsible_user",
+        "description",
+        "corrects",
+        "event_hash",
+        "created_at",
+    )
     can_delete = False
 
 
@@ -17,6 +26,9 @@ class HoneyBatchAdmin(admin.ModelAdmin):
     search_fields = ("batch_id", "variety", "beekeeper__username", "origin")
     readonly_fields = ("batch_id", "created_at", "updated_at")
     inlines = (TraceabilityEventInline,)
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(BatchAssignment)
@@ -44,6 +56,8 @@ class TraceabilityEventAdmin(admin.ModelAdmin):
         "location",
         "responsible_user",
         "description",
+        "corrects",
+        "event_hash",
         "created_at",
     )
 

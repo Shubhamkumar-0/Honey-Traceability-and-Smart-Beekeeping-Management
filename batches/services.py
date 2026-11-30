@@ -96,7 +96,7 @@ def add_traceability_event(*, batch, user, cleaned_data):
 
 def visible_batches(user):
     batches = HoneyBatch.objects.select_related("beekeeper").prefetch_related(
-        "events",
+        "events__batch",
         "assignments__user",
     )
     if user.is_superuser or user.role == User.Role.ADMIN:

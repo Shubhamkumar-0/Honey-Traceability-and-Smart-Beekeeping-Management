@@ -2,7 +2,7 @@
 {% block title %}Honey batches | Honey Chain{% endblock %}
 {% block content %}
 <section class="page-heading"><div class="container py-4 py-lg-5 d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3">
-  <div><span class="eyebrow">Traceability records</span><h1 class="display-6 fw-bold mt-2 mb-1">Honey batches</h1><p class="text-muted mb-0">Only records you own or are assigned to are shown.</p></div>
+  <div><span class="eyebrow">Traceability records</span><h1 class="display-6 fw-bold mt-2 mb-1">{% if request.user.role == "beekeeper" %}My honey batches{% elif request.user.role == "admin" or request.user.is_superuser %}All honey batches{% else %}Assigned honey batches{% endif %}</h1><p class="text-muted mb-0">{% if request.user.role == "beekeeper" %}Batches registered by your account.{% elif request.user.role == "admin" or request.user.is_superuser %}All batch records across the platform.{% else %}Only batches assigned to your account are shown.{% endif %}</p></div>
   {% if request.user.role == "beekeeper" or request.user.is_superuser %}<a class="btn btn-forest" href="{% url 'batches:create' %}">Register a batch</a>{% endif %}
 </div></section>
 <section class="container pb-5"><div class="content-card">

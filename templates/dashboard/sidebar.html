@@ -5,7 +5,7 @@
   </div>
   <nav class="workspace-links">
     <a class="{% if request.resolver_match.url_name == 'home' %}is-active{% endif %}" href="{% url 'dashboard:home' %}"><span class="sidebar-link-mark">O</span>Overview</a>
-    <a class="{% if request.resolver_match.namespace == 'batches' %}is-active{% endif %}" href="{% url 'batches:list' %}"><span class="sidebar-link-mark">B</span>Manage batches</a>
+    <a class="{% if request.resolver_match.namespace == 'batches' %}is-active{% endif %}" href="{% url 'batches:list' %}"><span class="sidebar-link-mark">B</span>{% if request.user.role == "beekeeper" %}My batches{% elif request.user.role == "admin" or request.user.is_superuser %}All batches{% else %}Assigned batches{% endif %}</a>
     {% if request.user.role == "beekeeper" or request.user.is_superuser %}<a href="{% url 'batches:create' %}"><span class="sidebar-link-mark">+</span>Register batch</a>{% endif %}
     <a class="{% if request.resolver_match.url_name == 'activity' %}is-active{% endif %}" href="{% url 'dashboard:activity' %}"><span class="sidebar-link-mark">T</span>Traceability history</a>
     <a class="{% if request.resolver_match.url_name == 'qr_codes' %}is-active{% endif %}" href="{% url 'dashboard:qr_codes' %}"><span class="sidebar-link-mark">Q</span>QR codes</a>

@@ -18,7 +18,23 @@ class HoneyBatchForm(forms.ModelForm):
             "quantity_kg",
             "quality_details",
             "moisture_percentage",
+            "public_origin",
+            "public_quantity",
+            "public_moisture",
+            "public_quality_details",
         )
+        labels = {
+            "public_origin": "Show origin on the public page",
+            "public_quantity": "Show quantity on the public page",
+            "public_moisture": "Show moisture on the public page",
+            "public_quality_details": "Show quality notes on the public page",
+        }
+        help_texts = {
+            "public_origin": "Only enable this if the entered location is suitable for public release.",
+            "public_quantity": "Quantity may be commercially sensitive.",
+            "public_moisture": "Displayed as beekeeper-entered, not independently certified.",
+            "public_quality_details": "These free-text notes will be public and should not contain private information.",
+        }
         widgets = {
             "harvest_date": forms.DateInput(attrs={"type": "date"}),
             "quality_details": forms.Textarea(attrs={"rows": 3}),
@@ -39,7 +55,23 @@ class HoneyBatchForm(forms.ModelForm):
 class TraceabilityEventForm(forms.ModelForm):
     class Meta:
         model = TraceabilityEvent
-        fields = ("event_type", "occurred_at", "location", "description")
+        fields = (
+            "event_type",
+            "occurred_at",
+            "location",
+            "description",
+            "corrects",
+            "public_location",
+            "public_description",
+        )
+        labels = {
+            "public_location": "Show event location publicly",
+            "public_description": "Show event description publicly",
+        }
+        help_texts = {
+            "public_location": "Only enable this if the location is suitable for public release.",
+            "public_description": "Public descriptions should not contain personal or confidential details.",
+        }
         widgets = {
             "occurred_at": forms.DateTimeInput(
                 format="%Y-%m-%dT%H:%M",
@@ -48,23 +80,27 @@ class TraceabilityEventForm(forms.ModelForm):
             "description": forms.Textarea(attrs={"rows": 3}),
         }
 
-    def __init__(self, *args, user, **kwargs):
+    def __init__(self, *args, user, batch, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["occurred_at"].input_formats = ["%Y-%m-%dT%H:%M"]
         self.fields["occurred_at"].required = False
+        self.fields["corrects"].queryset = batch.events.all()
+        self.fields["corrects"].label = "Event being corrected"
+        self.fields["corrects"].help_text = "Select only when recording a correction."
         apply_form_control_classes(self)
+        correction_type = {TraceabilityEvent.EventType.CORRECTION}
         allowed_types = {
-            User.Role.BEEKEEPER: {TraceabilityEvent.EventType.QUALITY},
+            User.Role.BEEKEEPER: {TraceabilityEvent.EventType.QUALITY} | correction_type,
             User.Role.PROCESSOR: {
                 TraceabilityEvent.EventType.PROCESSING,
                 TraceabilityEvent.EventType.QUALITY,
                 TraceabilityEvent.EventType.PACKAGING,
-            },
+            } | correction_type,
             User.Role.DISTRIBUTOR: {
                 TraceabilityEvent.EventType.DISPATCHED,
                 TraceabilityEvent.EventType.RECEIVED,
                 TraceabilityEvent.EventType.AVAILABLE,
-            },
+            } | correction_type,
             User.Role.ADMIN: set(TraceabilityEvent.EventType.values),
         }.get(user.role, set())
         self.fields["event_type"].choices = [
@@ -72,6 +108,16 @@ class TraceabilityEventForm(forms.ModelForm):
             for value, label in TraceabilityEvent.EventType.choices
             if value in allowed_types
         ]
+
+    def clean(self):
+        cleaned_data = super().clean()
+        event_type = cleaned_data.get("event_type")
+        corrects = cleaned_data.get("corrects")
+        if event_type == TraceabilityEvent.EventType.CORRECTION and not corrects:
+            self.add_error("corrects", "Choose the event being corrected.")
+        elif event_type != TraceabilityEvent.EventType.CORRECTION and corrects:
+            self.add_error("corrects", "Only correction events can reference another event.")
+        return cleaned_data
 
     def clean_occurred_at(self):
         return self.cleaned_data.get("occurred_at") or timezone.now()

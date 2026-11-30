@@ -4,8 +4,8 @@
 {% block content %}
 <section class="page-heading"><div class="container py-4 py-lg-5">
   <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3">
-    <div><span class="eyebrow">{{ request.user.get_role_display }} workspace</span><h1 class="display-6 fw-bold mt-2 mb-1">Your traceability dashboard</h1><p class="text-muted mb-0">Welcome back, {{ request.user.get_full_name|default:request.user.username }}. Here's your supply-chain overview.</p></div>
-    {% if request.user.role == "beekeeper" or request.user.is_superuser %}<a class="btn btn-forest" href="{% url 'batches:create' %}">Register a batch</a>{% endif %}
+    <div><span class="eyebrow">{{ request.user.get_role_display }} workspace</span><h1 class="display-6 fw-bold mt-2 mb-1">{{ workspace.title }}</h1><p class="text-muted mb-0">Welcome back, {{ request.user.get_full_name|default:request.user.username }}. {{ workspace.description }}</p></div>
+    <div class="d-flex flex-wrap gap-2"><a class="btn btn-forest" href="{{ workspace.action_url }}">{{ workspace.action_label }}</a>{% if request.user.is_superuser and request.user.role != "admin" %}<a class="btn btn-outline-forest" href="{% url 'batches:create' %}">Register a batch</a>{% endif %}</div>
   </div>
 </div></section>
 {% if admin_metrics %}
@@ -34,7 +34,7 @@
   </div>
   <div class="row g-4 mt-1">
     <div class="col-lg-5"><div class="content-card h-100"><div class="mb-3"><span class="eyebrow">At a glance</span><h2 class="h5 mt-1 mb-0">Batch status</h2></div><div class="chart-wrap"><canvas id="statusChart" role="img" aria-label="Chart showing accessible batch counts by status"></canvas></div>{% if not batch_count %}<p class="text-muted mb-0">Batch status data will appear when you have access to batches.</p>{% endif %}</div></div>
-    <div class="col-lg-7"><div class="content-card h-100"><div class="d-flex justify-content-between align-items-center mb-3"><div><span class="eyebrow">Your records</span><h2 class="h5 mt-1 mb-0">Recent batches</h2></div><a href="{% url 'batches:list' %}">All batches <span aria-hidden="true">→</span></a></div>
+    <div class="col-lg-7"><div class="content-card h-100"><div class="d-flex justify-content-between align-items-center mb-3"><div><span class="eyebrow">Your records</span><h2 class="h5 mt-1 mb-0">{{ workspace.records_heading }}</h2><p class="small text-muted mb-0">{{ workspace.records_description }}</p></div><a href="{% url 'batches:list' %}">All batches <span aria-hidden="true">→</span></a></div>
       {% if recent_batches %}<div class="table-responsive"><table class="table align-middle"><thead><tr><th>Batch</th><th>Variety</th><th>Status</th><th></th></tr></thead><tbody>
       {% for batch in recent_batches %}<tr><td class="fw-semibold">{{ batch.batch_id }}</td><td>{{ batch.variety }}</td><td><span class="badge text-bg-light">{{ batch.get_status_display }}</span></td><td><a href="{% url 'batches:detail' batch.batch_id %}">Open</a></td></tr>{% endfor %}
       </tbody></table></div>{% else %}<p class="text-muted mb-0">No batch records are available for this account yet.</p>{% endif %}

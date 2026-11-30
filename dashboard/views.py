@@ -4,6 +4,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth import get_user_model
 from django.db.models import Count
 from django.shortcuts import render
+from django.urls import reverse
 
 from batches.models import QRCodeRecord, TraceabilityEvent
 from batches.services import visible_batches
@@ -15,6 +16,43 @@ User = get_user_model()
 @login_required
 def home(request):
     batches = visible_batches(request.user)
+    if request.user.role == User.Role.ADMIN or request.user.is_superuser:
+        workspace = {
+            "title": "Administrator workspace",
+            "description": "Review platform activity, manage accounts, and monitor batch records.",
+            "action_label": "Open admin console",
+            "action_url": reverse("admin:index"),
+            "records_heading": "Platform batches",
+            "records_description": "Recent records across the full supply chain.",
+        }
+    elif request.user.role == User.Role.BEEKEEPER:
+        workspace = {
+            "title": "Apiary workspace",
+            "description": "Register harvests and track each batch through the supply chain.",
+            "action_label": "Register a batch",
+            "action_url": reverse("batches:create"),
+            "records_heading": "Your harvests",
+            "records_description": "Batches you registered and their latest status.",
+        }
+    elif request.user.role == User.Role.PROCESSOR:
+        workspace = {
+            "title": "Processing workspace",
+            "description": "Review assigned batches and record processing, quality, or packaging updates.",
+            "action_label": "View assigned batches",
+            "action_url": reverse("batches:list"),
+            "records_heading": "Assigned batches",
+            "records_description": "Open a batch to record an update permitted for your role.",
+        }
+    else:
+        workspace = {
+            "title": "Distribution workspace",
+            "description": "Track assigned batches through dispatch, receipt, and availability.",
+            "action_label": "View assigned batches",
+            "action_url": reverse("batches:list"),
+            "records_heading": "Assigned batches",
+            "records_description": "Open a batch to record an update permitted for your role.",
+        }
+
     batch_ids = batches.values("pk")
     events = TraceabilityEvent.objects.filter(batch_id__in=batch_ids)
     status_counts = list(
@@ -32,6 +70,7 @@ def home(request):
     ):
         blockchain_status_counts[item["status"]] = item["total"]
     context = {
+        "workspace": workspace,
         "batch_count": batches.count(),
         "event_count": events.count(),
         "recent_events": recent_events,

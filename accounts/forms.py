@@ -37,4 +37,23 @@ class ProfileForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if (
+            self.instance.role == User.Role.BEEKEEPER
+            and hasattr(self.instance, "beekeeper_profile")
+        ):
+            profile = self.instance.beekeeper_profile
+            self.fields["public_name_visible"] = forms.BooleanField(
+                required=False,
+                label="Show my name on public batch pages",
+                help_text="When enabled, your name is shown to anyone viewing your batches.",
+                initial=profile.public_name_visible,
+            )
         apply_form_control_classes(self)
+
+    def save(self, commit=True):
+        user = super().save(commit=commit)
+        if commit and "public_name_visible" in self.cleaned_data:
+            profile = user.beekeeper_profile
+            profile.public_name_visible = self.cleaned_data["public_name_visible"]
+            profile.save(update_fields=("public_name_visible",))
+        return user

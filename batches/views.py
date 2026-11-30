@@ -26,7 +26,9 @@ def batch_list(request):
 def batch_create(request):
     if request.user.role != User.Role.BEEKEEPER and not request.user.is_superuser:
         return HttpResponseForbidden("Only beekeepers can register honey batches.")
-    form = HoneyBatchForm(request.POST or None)
+    form = HoneyBatchForm(
+        request.POST if request.method == "POST" else None
+    )
     if request.method == "POST" and form.is_valid():
         batch = create_honey_batch(
             beekeeper=request.user,
@@ -45,11 +47,11 @@ def batch_create(request):
 @login_required
 def batch_detail(request, batch_id):
     batch = get_object_or_404(visible_batches(request.user), batch_id=batch_id)
-    event_form = TraceabilityEventForm(user=request.user)
+    event_form = TraceabilityEventForm(user=request.user, batch=batch)
     if request.method == "POST":
         if not can_manage_batch(request.user, batch):
             return HttpResponseForbidden("You are not assigned to this batch.")
-        event_form = TraceabilityEventForm(request.POST, user=request.user)
+        event_form = TraceabilityEventForm(request.POST, user=request.user, batch=batch)
         if event_form.is_valid():
             add_traceability_event(
                 batch=batch,

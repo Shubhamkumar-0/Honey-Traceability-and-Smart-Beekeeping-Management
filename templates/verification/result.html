@@ -4,22 +4,45 @@
 <section class="page-heading"><div class="container py-4 py-lg-5"><span class="eyebrow">Public batch record</span><h1 class="display-6 fw-bold mt-2">{{ batch.batch_id }}</h1><p class="mb-0">A transparent view of the information recorded for this batch.</p></div></section>
 <section class="container pb-5">
   <div class="content-card mb-4"><div class="d-flex flex-column flex-md-row justify-content-between gap-3 align-items-md-center">
-    <div><h2 class="h5 mb-1">Selected-data verification</h2><p class="text-muted mb-0">Status: <strong>{{ blockchain_status }}</strong></p></div>
-    {% if blockchain_status == "Verified" or blockchain_status == "Mock Verified (local only)" %}<span class="verification-mark">✓</span>{% else %}<span class="verification-mark verification-pending">i</span>{% endif %}
-  </div><p class="small text-muted mt-3 mb-0">A verified digest means selected database fields match a stored commitment. It does not independently prove physical honey origin, quality, or authenticity. Local mock verification is not a blockchain transaction.</p>
+    <div><h2 class="h5 mb-1">On-chain batch verification</h2>
+      <p class="mb-1"><strong>
+        {% if blockchain_status == "Verified" %}VERIFIED
+        {% elif blockchain_status == "Hash Mismatch" %}HASH MISMATCH
+        {% elif blockchain_status == "Pending" %}PENDING
+        {% elif blockchain_status == "Blockchain Unavailable" %}BLOCKCHAIN UNAVAILABLE
+        {% elif blockchain_status == "Mock Verified (local only)" %}LOCAL MOCK VERIFIED — NOT ON-CHAIN
+        {% elif blockchain_status == "Mock Hash Mismatch (local only)" %}LOCAL MOCK HASH MISMATCH — NOT ON-CHAIN
+        {% else %}NOT REGISTERED{% endif %}
+      </strong></p>
+      <p class="small text-muted mb-0">Checked {{ verification_timestamp|date:"M j, Y H:i T" }}</p>
+    </div>
+    {% if blockchain_status == "Verified" %}<span class="verification-mark" aria-label="Verified on Sepolia">✓</span>{% else %}<span class="verification-mark verification-pending" aria-hidden="true">i</span>{% endif %}
+  </div>
+  <p class="small text-muted mt-3 mb-0">A verified digest means selected database fields match a stored commitment. It does not independently prove physical honey origin, quality, or authenticity. Local mock verification is not a blockchain transaction.</p>
+  {% if batch.blockchain_record.transaction_hash %}
+    <div class="border-top mt-3 pt-3">
+      <p class="small mb-1">Transaction hash</p>
+      <code class="small text-break">{{ batch.blockchain_record.transaction_hash }}</code>
+      {% if batch.blockchain_record.block_number %}<p class="small text-muted mt-2 mb-1">Block {{ batch.blockchain_record.block_number }}{% if batch.blockchain_record.transaction_timestamp %} · {{ batch.blockchain_record.transaction_timestamp|date:"M j, Y H:i T" }}{% endif %}</p>{% endif %}
+      {% if batch.blockchain_record.chain_id == 11155111 %}
+        <a class="small fw-semibold" href="https://sepolia.etherscan.io/tx/{{ batch.blockchain_record.transaction_hash }}" target="_blank" rel="noopener noreferrer">View transaction on Sepolia Etherscan</a>
+      {% endif %}
+    </div>
+  {% endif %}
   </div>
   <div class="row g-4">
     <div class="col-lg-5"><div class="content-card h-100"><h2 class="h5">Batch information</h2><dl class="row detail-list mb-0">
       <dt class="col-5">Variety</dt><dd class="col-7">{{ batch.variety }}</dd>
-      <dt class="col-5">Origin</dt><dd class="col-7">{{ batch.origin }}</dd>
+      {% if producer_name %}<dt class="col-5">Producer</dt><dd class="col-7">{{ producer_name }}</dd>{% endif %}
+      {% if batch.public_origin %}<dt class="col-5">Origin</dt><dd class="col-7">{{ batch.origin }}<small class="d-block text-muted">Producer-reported; not independently verified.</small></dd>{% endif %}
       <dt class="col-5">Harvest date</dt><dd class="col-7">{{ batch.harvest_date|date:"M j, Y" }}</dd>
-      <dt class="col-5">Quantity</dt><dd class="col-7">{{ batch.quantity_kg }} kg</dd>
-      <dt class="col-5">Moisture</dt><dd class="col-7">{% if batch.moisture_percentage is not None %}{{ batch.moisture_percentage }}%{% else %}Not provided{% endif %}</dd>
+      {% if batch.public_quantity %}<dt class="col-5">Quantity</dt><dd class="col-7">{{ batch.quantity_kg }} kg<small class="d-block text-muted">Producer-reported.</small></dd>{% endif %}
+      {% if batch.public_moisture and batch.moisture_percentage is not None %}<dt class="col-5">Moisture</dt><dd class="col-7">{{ batch.moisture_percentage }}%<small class="d-block text-muted">Beekeeper-entered; not independently certified.</small></dd>{% endif %}
       <dt class="col-5">Status</dt><dd class="col-7">{{ batch.get_status_display }}</dd>
-      <dt class="col-5">Quality details</dt><dd class="col-7">{{ batch.quality_details|linebreaksbr }}</dd>
+      {% if batch.public_quality_details %}<dt class="col-5">Quality notes</dt><dd class="col-7">{{ batch.quality_details|linebreaksbr }}<small class="d-block text-muted">Beekeeper-entered; not independently certified.</small></dd>{% endif %}
     </dl></div></div>
     <div class="col-lg-7"><div class="content-card h-100"><h2 class="h5">Supply-chain history</h2>
-      {% if batch.events.all %}<ol class="timeline">{% for event in batch.events.all %}<li><div class="timeline-dot"></div><div><div class="d-flex flex-wrap justify-content-between gap-2"><strong>{{ event.get_event_type_display }}</strong><time class="text-muted small">{{ event.occurred_at|date:"M j, Y H:i" }}</time></div><div>{{ event.location }}</div><p class="text-muted mb-0">{{ event.description }}</p></div></li>{% endfor %}</ol>{% else %}<p class="text-muted mb-0">No supply-chain events have been recorded.</p>{% endif %}
+      {% if batch.events.all %}<ol class="timeline">{% for event in batch.events.all %}<li><div class="timeline-dot"></div><div><div class="d-flex flex-wrap justify-content-between gap-2"><strong>{{ event.get_event_type_display }}</strong><time class="text-muted small">{{ event.occurred_at|date:"M j, Y H:i" }}</time></div><small class="text-muted">Recorded by {{ event.responsible_user.get_role_display }} · Event ID {{ event.pk }}</small>{% if event.public_location %}<div>{{ event.location }}</div>{% endif %}{% if event.public_description %}<p class="text-muted mb-0">{{ event.description }}</p>{% endif %}<small class="text-muted d-block">Database integrity: {% if event.verify_integrity %}intact{% else %}mismatch{% endif %}</small>{% if event.corrects %}<div class="small text-muted">Correction for event {{ event.corrects_id }}</div>{% endif %}</div></li>{% endfor %}</ol>{% else %}<p class="text-muted mb-0">No supply-chain events have been recorded.</p>{% endif %}
     </div></div>
   </div>
 </section>

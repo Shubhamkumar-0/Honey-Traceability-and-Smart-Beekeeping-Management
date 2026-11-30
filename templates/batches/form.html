@@ -5,7 +5,7 @@
 <section class="container py-5">
   <div class="row g-4 align-items-start">
     <div class="col-lg-8"><div class="content-card">
-      <h2 class="h4 mb-2">Harvest details</h2><p class="text-muted mb-4">Enter accurate information for the batch. Details shown on the public verification page should not include private information.</p>
+      <h2 class="h4 mb-2">Harvest details</h2><p class="text-muted mb-4">Enter accurate information for the batch. Public disclosure options below are off by default; select only details suitable for public release.</p>
       <form method="post">{% csrf_token %}{% include "includes/form_fields.html" %}<div class="d-flex flex-wrap gap-2 mt-4"><button class="btn btn-forest px-4" type="submit">Save batch and generate QR</button><a class="btn btn-outline-forest" href="{% url 'batches:list' %}">Cancel</a></div></form>
     </div></div>
     <aside class="col-lg-4"><div class="content-card"><span class="eyebrow">Before you save</span><h2 class="h5 mt-2">A useful batch record</h2><ul class="list-unstyled d-grid gap-3 mt-4 mb-0">

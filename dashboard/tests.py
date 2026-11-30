@@ -110,6 +110,45 @@ class DashboardTests(TestCase):
         response = self.client.get(reverse("dashboard:home"))
 
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["workspace"]["title"], "Administrator workspace")
         self.assertContains(response, "Platform overview")
         self.assertContains(response, "Beekeepers")
         self.assertEqual(response.context["admin_metrics"]["all_batches"], 2)
+
+    def test_dashboard_workspace_actions_match_operational_roles(self):
+        processor = User.objects.create_user(
+            username="workspace-processor",
+            email="workspace-processor@example.test",
+            password="A-strong-test-password-2026",
+            role=User.Role.PROCESSOR,
+        )
+        distributor = User.objects.create_user(
+            username="workspace-distributor",
+            email="workspace-distributor@example.test",
+            password="A-strong-test-password-2026",
+            role=User.Role.DISTRIBUTOR,
+        )
+        for user in (processor, distributor):
+            BatchAssignment.objects.create(
+                batch=self.batch,
+                user=user,
+                assigned_by=self.beekeeper,
+            )
+
+        expectations = (
+            (self.beekeeper, "Apiary workspace", "Register a batch"),
+            (processor, "Processing workspace", "View assigned batches"),
+            (distributor, "Distribution workspace", "View assigned batches"),
+        )
+        for user, title, action_label in expectations:
+            with self.subTest(role=user.role):
+                self.client.force_login(user)
+                response = self.client.get(reverse("dashboard:home"))
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context["workspace"]["title"], title)
+                self.assertEqual(
+                    response.context["workspace"]["action_label"],
+                    action_label,
+                )
+                self.assertContains(response, "HC-ACCESSIBLE-001")
+                self.assertNotContains(response, "HC-PRIVATE-002")

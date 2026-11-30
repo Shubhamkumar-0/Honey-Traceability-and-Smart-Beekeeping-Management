@@ -1,6 +1,9 @@
+import hashlib
+import json
 import uuid
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
@@ -33,6 +36,10 @@ class HoneyBatch(models.Model):
         blank=True,
         validators=[MinValueValidator(0), MaxValueValidator(100)],
     )
+    public_origin = models.BooleanField(default=False)
+    public_quantity = models.BooleanField(default=False)
+    public_moisture = models.BooleanField(default=False)
+    public_quality_details = models.BooleanField(default=False)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.HARVESTED)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     updated_at = models.DateTimeField(auto_now=True)
@@ -82,8 +89,9 @@ class TraceabilityEvent(models.Model):
         DISPATCHED = "dispatched", "Dispatched"
         RECEIVED = "received", "Received"
         AVAILABLE = "available_for_sale", "Available for sale"
+        CORRECTION = "correction", "Correction"
 
-    batch = models.ForeignKey(HoneyBatch, on_delete=models.CASCADE, related_name="events")
+    batch = models.ForeignKey(HoneyBatch, on_delete=models.PROTECT, related_name="events")
     event_type = models.CharField(max_length=30, choices=EventType.choices)
     occurred_at = models.DateTimeField(default=timezone.now)
     location = models.CharField(max_length=200)
@@ -93,6 +101,16 @@ class TraceabilityEvent(models.Model):
         related_name="traceability_events",
     )
     description = models.TextField()
+    corrects = models.ForeignKey(
+        "self",
+        on_delete=models.PROTECT,
+        related_name="corrections",
+        null=True,
+        blank=True,
+    )
+    public_location = models.BooleanField(default=False)
+    public_description = models.BooleanField(default=False)
+    event_hash = models.CharField(max_length=64, default="", editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -101,6 +119,60 @@ class TraceabilityEvent(models.Model):
 
     def __str__(self):
         return f"{self.get_event_type_display()} — {self.batch.batch_id}"
+
+    def calculate_hash(self):
+        data = {
+            "batch_id": self.batch.batch_id,
+            "corrects_id": self.corrects_id,
+            "created_at": self.created_at.isoformat(),
+            "description": self.description,
+            "event_id": self.pk,
+            "event_type": self.event_type,
+            "location": self.location,
+            "occurred_at": self.occurred_at.isoformat(),
+            "public_description": self.public_description,
+            "public_location": self.public_location,
+            "responsible_user_id": self.responsible_user_id,
+        }
+        canonical_data = json.dumps(
+            data,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        return hashlib.sha256(canonical_data.encode("utf-8")).hexdigest()
+
+    def verify_integrity(self):
+        return bool(self.event_hash) and self.event_hash == self.calculate_hash()
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError(
+                "Traceability events are immutable; create a correction event instead."
+            )
+        if self.event_type == self.EventType.CORRECTION:
+            if not self.corrects_id:
+                raise ValidationError({"corrects": "Choose the event being corrected."})
+            corrects_batch_id = (
+                type(self).objects.filter(pk=self.corrects_id)
+                .values_list("batch_id", flat=True)
+                .first()
+            )
+            if corrects_batch_id != self.batch_id:
+                raise ValidationError({"corrects": "The corrected event must belong to this batch."})
+        elif self.corrects_id:
+            raise ValidationError(
+                {"corrects": "Only correction events can reference another event."}
+            )
+        creating = self._state.adding
+        result = super().save(*args, **kwargs)
+        if creating:
+            self.event_hash = self.calculate_hash()
+            super().save(update_fields=("event_hash",))
+        return result
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Traceability events cannot be deleted.")
 
 
 class QRCodeRecord(models.Model):

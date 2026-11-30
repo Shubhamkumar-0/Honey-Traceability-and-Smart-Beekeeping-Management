@@ -18,7 +18,9 @@ def how_it_works(request):
 
 
 def contact(request):
-    form = ContactForm(request.POST or None)
+    form = ContactForm(
+        request.POST if request.method == "POST" else None
+    )
     if request.method == "POST" and form.is_valid():
         send_mail(
             subject=f"Honey Chain contact: {form.cleaned_data['subject']}",

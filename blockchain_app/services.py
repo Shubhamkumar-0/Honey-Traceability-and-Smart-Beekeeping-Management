@@ -5,10 +5,11 @@ import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
+from typing import Optional
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
-from web3.exceptions import Web3Exception
+from web3.exceptions import TimeExhausted, Web3Exception
 
 from .models import BlockchainRecord
 
@@ -74,13 +75,21 @@ class RegistrationReceipt:
     transaction_hash: str
     block_number: int
     chain_id: int
-    transaction_timestamp: datetime
+    transaction_timestamp: Optional[datetime]
+    succeeded: bool = True
+    error_message: str = ""
+
+
+class PendingTransactionError(TimeoutError):
+    def __init__(self, transaction_hash):
+        self.transaction_hash = transaction_hash
+        super().__init__("The Sepolia transaction was submitted but is not confirmed yet.")
 
 
 class MockBlockchainAdapter:
     """Local-only database-backed verification. It does not create transactions."""
 
-    def register_batch(self, reference, digest):
+    def register_batch(self, reference, digest, on_submitted=None):
         return None
 
     def verify_batch(self, reference, digest, record):
@@ -103,11 +112,15 @@ class SepoliaBlockchainAdapter:
             raise ConnectionError("Could not connect to the configured Sepolia RPC endpoint.")
         if self.web3.eth.chain_id != SEPOLIA_CHAIN_ID:
             raise ImproperlyConfigured("The configured RPC endpoint is not connected to Sepolia.")
-        self.account = self.web3.eth.account.from_key(private_key)
         contract_address = self.web3.to_checksum_address(contract_address)
+        if not self.web3.eth.get_code(contract_address):
+            raise ImproperlyConfigured(
+                "No contract is deployed at SEPOLIA_CONTRACT_ADDRESS."
+            )
+        self.account = self.web3.eth.account.from_key(private_key)
         self.contract = self.web3.eth.contract(address=contract_address, abi=CONTRACT_ABI)
 
-    def register_batch(self, reference, digest):
+    def register_batch(self, reference, digest, on_submitted=None):
         nonce = self.web3.eth.get_transaction_count(self.account.address)
         function = self.contract.functions.registerBatch(reference, bytes.fromhex(digest))
         transaction = function.build_transaction(
@@ -121,15 +134,36 @@ class SepoliaBlockchainAdapter:
         )
         signed = self.account.sign_transaction(transaction)
         tx_hash = self.web3.eth.send_raw_transaction(signed.raw_transaction)
-        receipt = self.web3.eth.wait_for_transaction_receipt(tx_hash, timeout=180)
-        if receipt.status != 1:
-            raise RuntimeError("The Sepolia transaction was reverted.")
-        block = self.web3.eth.get_block(receipt.blockNumber)
+        transaction_hash = self.web3.to_hex(tx_hash)
+        if on_submitted is not None:
+            on_submitted(transaction_hash)
+        try:
+            receipt = self.web3.eth.wait_for_transaction_receipt(tx_hash, timeout=180)
+        except TimeExhausted as exc:
+            raise PendingTransactionError(transaction_hash) from exc
+        timestamp_error = ""
+        try:
+            block = self.web3.eth.get_block(receipt.blockNumber)
+            transaction_timestamp = datetime.fromtimestamp(
+                block.timestamp,
+                tz=timezone.utc,
+            )
+        except (OSError, TimeoutError, Web3Exception):
+            transaction_timestamp = None
+            timestamp_error = (
+                "The transaction was mined, but its block timestamp could not be retrieved."
+            )
         return RegistrationReceipt(
-            transaction_hash=tx_hash.hex(),
+            transaction_hash=transaction_hash,
             block_number=receipt.blockNumber,
             chain_id=SEPOLIA_CHAIN_ID,
-            transaction_timestamp=datetime.fromtimestamp(block.timestamp, tz=timezone.utc),
+            transaction_timestamp=transaction_timestamp,
+            succeeded=receipt.status == 1,
+            error_message=(
+                "The Sepolia transaction was reverted."
+                if receipt.status != 1
+                else timestamp_error
+            ),
         )
 
     def verify_batch(self, reference, digest, record):
@@ -152,32 +186,79 @@ def get_blockchain_adapter():
     raise ImproperlyConfigured("BLOCKCHAIN_ADAPTER must be 'mock' or 'sepolia'.")
 
 
+def _safe_blockchain_error(error):
+    message = str(error)
+    for secret in (os.getenv("SEPOLIA_RPC_URL"), os.getenv("SEPOLIA_PRIVATE_KEY")):
+        if secret:
+            message = message.replace(secret, "[redacted]")
+    return f"{type(error).__name__}: {message}"[:2000]
+
+
 def register_batch_commitment(batch):
     digest = calculate_batch_hash(batch)
-    record, _ = BlockchainRecord.objects.update_or_create(
+    record, created = BlockchainRecord.objects.get_or_create(
         batch=batch,
-        defaults={
-            "batch_hash": digest,
-            "status": BlockchainRecord.Status.PENDING,
-            "transaction_hash": "",
-            "block_number": None,
-            "chain_id": None,
-            "transaction_timestamp": None,
-            "error_message": "",
-        },
+        defaults={"batch_hash": digest, "status": BlockchainRecord.Status.PENDING},
     )
+    if not created and (
+        record.status
+        in (
+            BlockchainRecord.Status.SUBMITTED,
+            BlockchainRecord.Status.MOCK,
+            BlockchainRecord.Status.PENDING,
+        )
+        or record.transaction_hash
+    ):
+        if record.batch_hash != digest:
+            logger.warning(
+                "Batch %s changed after its blockchain registration; preserving the original record.",
+                batch.batch_id,
+            )
+        return record
+
+    record.batch_hash = digest
+    record.status = BlockchainRecord.Status.PENDING
+    record.transaction_hash = ""
+    record.block_number = None
+    record.chain_id = None
+    record.transaction_timestamp = None
+    record.error_message = ""
+    record.save()
+
+    def mark_transaction_submitted(transaction_hash):
+        record.transaction_hash = transaction_hash
+        record.chain_id = SEPOLIA_CHAIN_ID
+        record.save(update_fields=("transaction_hash", "chain_id", "updated_at"))
+
     try:
         adapter = get_blockchain_adapter()
-        receipt = adapter.register_batch(batch_reference(batch), digest)
+        receipt = adapter.register_batch(
+            batch_reference(batch),
+            digest,
+            on_submitted=mark_transaction_submitted,
+        )
         if isinstance(adapter, MockBlockchainAdapter):
             record.status = BlockchainRecord.Status.MOCK
         else:
-            record.status = BlockchainRecord.Status.SUBMITTED
             record.transaction_hash = receipt.transaction_hash
             record.block_number = receipt.block_number
             record.chain_id = receipt.chain_id
             record.transaction_timestamp = receipt.transaction_timestamp
+            record.status = (
+                BlockchainRecord.Status.SUBMITTED
+                if receipt.succeeded
+                else BlockchainRecord.Status.FAILED
+            )
+            record.error_message = receipt.error_message
         record.save()
+    except PendingTransactionError as exc:
+        logger.warning(
+            "Blockchain registration remains pending for batch %s.",
+            batch.batch_id,
+        )
+        record.status = BlockchainRecord.Status.PENDING
+        record.error_message = _safe_blockchain_error(exc)
+        record.save(update_fields=("status", "error_message", "updated_at"))
     except (
         ConnectionError,
         TimeoutError,
@@ -187,9 +268,14 @@ def register_batch_commitment(batch):
         ValueError,
         Web3Exception,
     ) as exc:
-        logger.exception("Blockchain registration failed for batch %s", batch.batch_id)
+        error_message = _safe_blockchain_error(exc)
+        logger.error(
+            "Blockchain registration failed for batch %s (%s).",
+            batch.batch_id,
+            type(exc).__name__,
+        )
         record.status = BlockchainRecord.Status.FAILED
-        record.error_message = str(exc)[:2000]
+        record.error_message = error_message
         record.save(update_fields=("status", "error_message", "updated_at"))
     return record
 
@@ -215,8 +301,12 @@ def verify_batch_commitment(batch):
         ImproperlyConfigured,
         ValueError,
         Web3Exception,
-    ):
-        logger.exception("Blockchain verification failed for batch %s", batch.batch_id)
+    ) as exc:
+        logger.error(
+            "Blockchain verification failed for batch %s (%s).",
+            batch.batch_id,
+            type(exc).__name__,
+        )
         return "Blockchain Unavailable"
     if result is None:
         return "Not Registered"

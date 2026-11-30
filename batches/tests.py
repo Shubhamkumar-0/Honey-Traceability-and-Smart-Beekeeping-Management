@@ -1,12 +1,16 @@
 import tempfile
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models.deletion import ProtectedError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts.models import BeekeeperProfile
 from blockchain_app.models import BlockchainRecord
 from blockchain_app.services import calculate_batch_hash, register_batch_commitment
 
@@ -39,6 +43,23 @@ class BatchWorkflowTests(TestCase):
             "moisture_percentage": "17.20",
         }
 
+    def create_batch(self, batch_id, beekeeper):
+        return HoneyBatch.objects.create(
+            batch_id=batch_id,
+            beekeeper=beekeeper,
+            **self.batch_payload(),
+        )
+
+    def test_empty_batch_post_shows_required_field_errors(self):
+        self.client.force_login(self.beekeeper)
+
+        response = self.client.post(reverse("batches:create"), {})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["form"].is_bound)
+        self.assertTrue(response.context["form"].errors)
+        self.assertFalse(HoneyBatch.objects.exists())
+
     def test_authenticated_beekeeper_creates_batch_qr_and_local_commitment(self):
         self.client.force_login(self.beekeeper)
         with self.captureOnCommitCallbacks(execute=True):
@@ -47,12 +68,25 @@ class BatchWorkflowTests(TestCase):
         self.assertRedirects(response, reverse("batches:detail", args=(batch.batch_id,)))
         self.assertTrue(batch.qr_code.image.name.endswith(".png"))
         self.assertTrue(batch.qr_code.image.storage.exists(batch.qr_code.image.name))
+        self.assertEqual(
+            batch.qr_code.verification_url,
+            response.wsgi_request.build_absolute_uri(
+                reverse("verification:verify", args=(batch.batch_id,))
+            ),
+        )
         record = BlockchainRecord.objects.get(batch=batch)
         self.assertEqual(record.status, BlockchainRecord.Status.MOCK)
         self.assertEqual(record.transaction_hash, "")
         detail_response = self.client.get(reverse("batches:detail", args=(batch.batch_id,)))
         self.assertContains(detail_response, "Mock Verified (local only)")
         self.assertTrue(batch.events.filter(event_type=TraceabilityEvent.EventType.HARVESTED).exists())
+        download_response = self.client.get(
+            reverse("batches:qr_download", args=(batch.batch_id,))
+        )
+        self.assertEqual(download_response.status_code, 200)
+        self.assertEqual(download_response["Content-Type"], "image/png")
+        self.assertIn("attachment", download_response["Content-Disposition"])
+        download_response.close()
 
     def test_future_harvest_date_is_rejected(self):
         self.client.force_login(self.beekeeper)
@@ -82,10 +116,26 @@ class BatchWorkflowTests(TestCase):
             role=User.Role.PROCESSOR,
         )
         self.client.force_login(processor)
+        detail_url = reverse("batches:detail", args=(batch.batch_id,))
+        self.assertEqual(self.client.get(detail_url).status_code, 404)
         self.assertEqual(
-            self.client.get(reverse("batches:detail", args=(batch.batch_id,))).status_code,
+            self.client.post(
+                detail_url,
+                {
+                    "event_type": TraceabilityEvent.EventType.PROCESSING,
+                    "location": "Unauthorized facility",
+                    "description": "Unauthorized event.",
+                },
+            ).status_code,
             404,
         )
+        self.assertEqual(
+            self.client.get(
+                reverse("batches:qr_download", args=(batch.batch_id,))
+            ).status_code,
+            404,
+        )
+        self.assertFalse(batch.events.exists())
 
     def test_assigned_processor_can_record_processing_event(self):
         batch = HoneyBatch.objects.create(beekeeper=self.beekeeper, **self.batch_payload())
@@ -114,13 +164,108 @@ class BatchWorkflowTests(TestCase):
                 responsible_user=processor,
             ).exists()
         )
+        event = batch.events.get(event_type=TraceabilityEvent.EventType.PROCESSING)
+        self.assertEqual(len(event.event_hash), 64)
+        self.assertTrue(event.verify_integrity())
+
+    def test_assigned_processor_cannot_post_distributor_only_event_type(self):
+        batch = HoneyBatch.objects.create(beekeeper=self.beekeeper, **self.batch_payload())
+        processor = User.objects.create_user(
+            username="restricted-processor",
+            email="restricted-processor@example.test",
+            password="A-strong-test-password-2026",
+            role=User.Role.PROCESSOR,
+        )
+        BatchAssignment.objects.create(batch=batch, user=processor, assigned_by=self.beekeeper)
+        self.client.force_login(processor)
+
+        response = self.client.post(
+            reverse("batches:detail", args=(batch.batch_id,)),
+            {
+                "event_type": TraceabilityEvent.EventType.DISPATCHED,
+                "location": "Distribution center",
+                "description": "Unpermitted dispatch.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["event_form"].errors)
+        self.assertFalse(batch.events.exists())
+
+    def test_event_hash_detects_direct_database_modification(self):
+        event = TraceabilityEvent.objects.create(
+            batch=self.create_batch("HC-HASH-001", self.beekeeper),
+            event_type=TraceabilityEvent.EventType.QUALITY,
+            location="Inspection facility",
+            responsible_user=self.beekeeper,
+            description="Initial quality notes.",
+        )
+        self.assertTrue(event.verify_integrity())
+
+        TraceabilityEvent.objects.filter(pk=event.pk).update(
+            description="Tampered quality notes."
+        )
+        event.refresh_from_db()
+
+        self.assertFalse(event.verify_integrity())
+
+    def test_events_are_immutable_and_batch_deletion_is_protected(self):
+        batch = self.create_batch("HC-IMMUTABLE-001", self.beekeeper)
+        event = TraceabilityEvent.objects.create(
+            batch=batch,
+            event_type=TraceabilityEvent.EventType.QUALITY,
+            location="Inspection facility",
+            responsible_user=self.beekeeper,
+            description="Quality notes.",
+        )
+        event.description = "Changed quality notes."
+
+        with self.assertRaises(ValidationError):
+            event.save()
+        with self.assertRaises(ValidationError):
+            event.delete()
+        with self.assertRaises(ProtectedError):
+            batch.delete()
+
+    def test_assigned_processor_can_record_a_correction_event(self):
+        batch = self.create_batch("HC-CORRECTION-001", self.beekeeper)
+        original_event = TraceabilityEvent.objects.create(
+            batch=batch,
+            event_type=TraceabilityEvent.EventType.PROCESSING,
+            location="Processing facility",
+            responsible_user=self.beekeeper,
+            description="Original processing record.",
+        )
+        processor = User.objects.create_user(
+            username="correction-processor",
+            email="correction-processor@example.test",
+            password="A-strong-test-password-2026",
+            role=User.Role.PROCESSOR,
+        )
+        BatchAssignment.objects.create(batch=batch, user=processor, assigned_by=self.beekeeper)
+        self.client.force_login(processor)
+
+        response = self.client.post(
+            reverse("batches:detail", args=(batch.batch_id,)),
+            {
+                "event_type": TraceabilityEvent.EventType.CORRECTION,
+                "corrects": original_event.pk,
+                "location": "Processing facility",
+                "description": "Correction: processing was completed one day later.",
+            },
+        )
+
+        self.assertRedirects(response, reverse("batches:detail", args=(batch.batch_id,)))
+        correction = batch.events.get(event_type=TraceabilityEvent.EventType.CORRECTION)
+        self.assertEqual(correction.corrects_id, original_event.pk)
+        self.assertTrue(correction.verify_integrity())
 
     def test_public_verification_works_and_unknown_batch_returns_404(self):
         batch = HoneyBatch.objects.create(beekeeper=self.beekeeper, **self.batch_payload())
         register_batch_commitment(batch)
         response = self.client.get(reverse("verification:verify", args=(batch.batch_id,)))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Mock Verified (local only)")
+        self.assertContains(response, "LOCAL MOCK VERIFIED — NOT ON-CHAIN")
         self.assertEqual(
             self.client.get(reverse("verification:verify", args=("unknown-batch",))).status_code,
             404,
@@ -134,7 +279,100 @@ class BatchWorkflowTests(TestCase):
         batch.variety = "Different variety"
         batch.save()
         response = self.client.get(reverse("verification:verify", args=(batch.batch_id,)))
-        self.assertContains(response, "Mock Hash Mismatch (local only)")
+        self.assertContains(response, "LOCAL MOCK HASH MISMATCH — NOT ON-CHAIN")
+
+    def test_public_verification_hides_optional_batch_and_event_details_by_default(self):
+        batch = self.create_batch("HC-PRIVATE-PUBLIC-001", self.beekeeper)
+        TraceabilityEvent.objects.create(
+            batch=batch,
+            event_type=TraceabilityEvent.EventType.PROCESSING,
+            location="Private processing location",
+            responsible_user=self.beekeeper,
+            description="Private processing notes.",
+        )
+
+        response = self.client.get(
+            reverse("verification:verify", args=(batch.batch_id,))
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Wildflower")
+        self.assertContains(response, "Harvested")
+        self.assertContains(response, "NOT REGISTERED")
+        self.assertContains(response, "Database integrity: intact")
+        self.assertNotContains(response, "Coorg, Karnataka")
+        self.assertNotContains(response, "24.50 kg")
+        self.assertNotContains(response, "User-entered inspection notes.")
+        self.assertNotContains(response, "Private processing location")
+        self.assertNotContains(response, "Private processing notes.")
+
+    def test_public_verification_shows_only_opted_in_details_with_source_labels(self):
+        self.beekeeper.first_name = "Asha"
+        self.beekeeper.last_name = "Rao"
+        self.beekeeper.save()
+        BeekeeperProfile.objects.create(
+            user=self.beekeeper,
+            location="Coorg",
+            public_name_visible=True,
+        )
+        payload = self.batch_payload()
+        payload.update(
+            {
+                "public_origin": True,
+                "public_quantity": True,
+                "public_moisture": True,
+                "public_quality_details": True,
+            }
+        )
+        batch = HoneyBatch.objects.create(beekeeper=self.beekeeper, **payload)
+        TraceabilityEvent.objects.create(
+            batch=batch,
+            event_type=TraceabilityEvent.EventType.PROCESSING,
+            location="Public processing location",
+            public_location=True,
+            responsible_user=self.beekeeper,
+            description="Public processing notes.",
+            public_description=True,
+        )
+
+        response = self.client.get(
+            reverse("verification:verify", args=(batch.batch_id,))
+        )
+
+        self.assertContains(response, "Asha Rao")
+        self.assertContains(response, "Coorg, Karnataka")
+        self.assertContains(response, "24.50 kg")
+        self.assertContains(response, "17.20%")
+        self.assertContains(response, "User-entered inspection notes.")
+        self.assertContains(response, "Public processing location")
+        self.assertContains(response, "Public processing notes.")
+        self.assertContains(response, "Database integrity: intact")
+        self.assertContains(response, "Beekeeper-entered; not independently certified.")
+
+    def test_sepolia_verification_displays_explorer_link_and_block(self):
+        batch = self.create_batch("HC-EXPLORER-001", self.beekeeper)
+        record = BlockchainRecord.objects.create(
+            batch=batch,
+            batch_hash=calculate_batch_hash(batch),
+            status=BlockchainRecord.Status.SUBMITTED,
+            transaction_hash="0x" + "e" * 64,
+            block_number=789,
+            chain_id=11155111,
+        )
+        with patch(
+            "verification.views.verify_batch_commitment",
+            return_value="Verified",
+        ):
+            response = self.client.get(
+                reverse("verification:verify", args=(batch.batch_id,))
+            )
+
+        self.assertContains(response, "VERIFIED")
+        self.assertContains(response, "Block 789")
+        self.assertContains(
+            response,
+            f"https://sepolia.etherscan.io/tx/{record.transaction_hash}",
+        )
 
     def test_dashboard_requires_login(self):
         response = self.client.get(reverse("dashboard:home"))

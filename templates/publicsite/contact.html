@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Contact | Honey Chain{% endblock %}
+{% block content %}
+<section class="container py-5"><div class="row justify-content-center"><div class="col-lg-7"><span class="eyebrow">Get in touch</span><h1 class="display-5 fw-bold mt-2">Contact the project team</h1><div class="content-card mt-4">
+  <form method="post">{% csrf_token %}{% include "includes/form_fields.html" %}<button class="btn btn-forest" type="submit">Send message</button></form>
+</div></div></div></section>
+{% endblock %}

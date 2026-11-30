@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Blockchain records | Honey Chain{% endblock %}
+{% block content %}
+<section class="page-heading"><div class="container py-4 py-lg-5"><span class="eyebrow">Commitment monitoring</span><h1 class="display-6 fw-bold mt-2 mb-2">Blockchain records</h1><p class="mb-0">Submission state for the batches you own or are assigned to.</p></div></section>
+<section class="container py-4 py-lg-5">
+  <div class="alert alert-light border mb-4"><strong>Verification has limits.</strong> A matching digest helps reveal changes to selected saved fields; it does not prove the physical honey's quality or origin. Local mock records are not blockchain transactions.</div>
+  <div class="content-card">
+    {% if blockchain_records %}
+      <div class="table-responsive"><table class="table align-middle">
+        <thead><tr><th>Batch</th><th>Commitment status</th><th>Network</th><th>Transaction</th><th>Block time</th></tr></thead>
+        <tbody>
+          {% for record in blockchain_records %}
+            <tr>
+              <td><a class="fw-semibold text-nowrap" href="{% url 'batches:detail' record.batch.batch_id %}">{{ record.batch.batch_id }}</a><div class="small text-muted">{{ record.batch.variety }}</div></td>
+              <td><span class="record-status record-status-{{ record.status }}">{{ record.get_status_display }}</span></td>
+              <td>{% if record.chain_id == 11155111 %}Sepolia{% elif record.status == "mock" %}Local mock{% else %}Not submitted{% endif %}</td>
+              <td>{% if record.transaction_hash %}<code class="small text-break">{{ record.transaction_hash }}</code>{% elif record.status == "failed" %}<span class="small text-danger">Submission failed</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+              <td class="text-nowrap">{% if record.transaction_timestamp %}{{ record.transaction_timestamp|date:"M j, Y · H:i" }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+            </tr>
+            {% if record.status == "failed" %}<tr><td colspan="5"><span class="small text-danger">Registration failed. Ask an administrator to review the system logs.</span></td></tr>{% endif %}
+          {% endfor %}
+        </tbody>
+      </table></div>
+    {% else %}
+      <div class="empty-state"><span class="feature-icon mx-auto">C</span><h2 class="h5">No blockchain records yet</h2><p class="mb-0">A record is created when a beekeeper registers a batch.</p></div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

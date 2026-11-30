@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}How it works | Honey Chain{% endblock %}
+{% block content %}
+<section class="page-heading"><div class="container py-5 py-lg-6"><span class="eyebrow">The traceability flow</span><h1 class="display-5 fw-bold mt-2">A shared record, one step at a time.</h1><p class="lead mb-0">Each participant adds the part of the journey they are authorized to record.</p></div></section>
+<section class="container section-space"><div class="row g-4">
+  <div class="col-md-6"><article class="feature-card"><div class="feature-icon" aria-hidden="true">01</div><h2 class="h4">Register the harvest</h2><p class="mb-0">Beekeepers create a batch with variety, harvest date, quantity, origin, and user-entered quality details.</p></article></div>
+  <div class="col-md-6"><article class="feature-card"><div class="feature-icon" aria-hidden="true">02</div><h2 class="h4">Record each hand-off</h2><p class="mb-0">Assigned processors and distributors add events for permitted processing, packaging, dispatch, and receipt stages.</p></article></div>
+  <div class="col-md-6"><article class="feature-card"><div class="feature-icon" aria-hidden="true">03</div><h2 class="h4">Commit selected data</h2><p class="mb-0">The application computes a SHA-256 digest from canonical batch fields. With Sepolia configured, the contract records that digest and a batch reference.</p></article></div>
+  <div class="col-md-6"><article class="feature-card"><div class="feature-icon" aria-hidden="true">04</div><h2 class="h4">Verify using QR</h2><p class="mb-0">The public page shows recorded events and compares selected batch fields against their commitment, with blockchain or local mock mode clearly identified.</p></article></div>
+</div><div class="content-card mt-4"><span class="eyebrow">Important context</span><p class="mb-0 mt-2">A matching commitment indicates that selected saved fields have not changed. It cannot confirm that information is true or prove the physical honey's quality or origin.</p></div></section>
+{% endblock %}

@@ -1,0 +1,18 @@
+<aside class="workspace-sidebar" aria-label="Workspace navigation">
+  <div class="sidebar-identity">
+    <span class="sidebar-kicker">Your workspace</span>
+    <strong>{{ request.user.get_role_display }}</strong>
+  </div>
+  <nav class="workspace-links">
+    <a class="{% if request.resolver_match.url_name == 'home' %}is-active{% endif %}" href="{% url 'dashboard:home' %}"><span class="sidebar-link-mark">O</span>Overview</a>
+    <a class="{% if request.resolver_match.namespace == 'batches' %}is-active{% endif %}" href="{% url 'batches:list' %}"><span class="sidebar-link-mark">B</span>Manage batches</a>
+    {% if request.user.role == "beekeeper" or request.user.is_superuser %}<a href="{% url 'batches:create' %}"><span class="sidebar-link-mark">+</span>Register batch</a>{% endif %}
+    <a class="{% if request.resolver_match.url_name == 'activity' %}is-active{% endif %}" href="{% url 'dashboard:activity' %}"><span class="sidebar-link-mark">T</span>Traceability history</a>
+    <a class="{% if request.resolver_match.url_name == 'qr_codes' %}is-active{% endif %}" href="{% url 'dashboard:qr_codes' %}"><span class="sidebar-link-mark">Q</span>QR codes</a>
+    <a class="{% if request.resolver_match.url_name == 'blockchain_records' %}is-active{% endif %}" href="{% url 'dashboard:blockchain_records' %}"><span class="sidebar-link-mark">C</span>Blockchain records</a>
+    <a class="{% if request.resolver_match.namespace == 'accounts' %}is-active{% endif %}" href="{% url 'accounts:profile' %}"><span class="sidebar-link-mark">P</span>Profile</a>
+  </nav>
+  {% if request.user.is_staff or request.user.is_superuser %}
+    <a class="sidebar-admin-link" href="{% url 'admin:index' %}">Open admin site <span aria-hidden="true">↗</span></a>
+  {% endif %}
+</aside>

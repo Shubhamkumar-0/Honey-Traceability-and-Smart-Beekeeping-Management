@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}QR codes | Honey Chain{% endblock %}
+{% block content %}
+<section class="page-heading"><div class="container py-4 py-lg-5"><span class="eyebrow">Public batch access</span><h1 class="display-6 fw-bold mt-2 mb-2">QR code library</h1><p class="mb-0">Download a batch QR code to share its public traceability page.</p></div></section>
+<section class="container py-4 py-lg-5">
+  {% if qr_codes %}
+    <div class="row g-4">
+      {% for qr in qr_codes %}
+        <div class="col-sm-6 col-xl-4">
+          <article class="content-card qr-card h-100">
+            <div class="d-flex align-items-start justify-content-between gap-3">
+              <div><span class="eyebrow">Batch QR</span><h2 class="h5 mt-1 mb-1">{{ qr.batch.batch_id }}</h2><p class="small text-muted mb-0">{{ qr.batch.variety }} · {{ qr.batch.origin }}</p></div>
+              <span class="status-pill">{{ qr.batch.get_status_display }}</span>
+            </div>
+            <div class="qr-card-image"><img class="qr-preview" src="{{ qr.image.url }}" alt="QR code for batch {{ qr.batch.batch_id }}"></div>
+            <div class="d-flex flex-wrap gap-2">
+              <a class="btn btn-forest btn-sm" href="{% url 'batches:qr_download' qr.batch.batch_id %}">Download PNG</a>
+              <a class="btn btn-outline-forest btn-sm" href="{% url 'verification:verify' qr.batch.batch_id %}">Public page</a>
+            </div>
+          </article>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="content-card empty-state"><span class="feature-icon mx-auto">Q</span><h2 class="h5">No QR codes yet</h2><p class="mb-3">QR codes are created when a beekeeper registers a batch.</p>{% if request.user.role == "beekeeper" or request.user.is_superuser %}<a class="btn btn-forest" href="{% url 'batches:create' %}">Register a batch</a>{% endif %}</div>
+  {% endif %}
+</section>
+{% endblock %}

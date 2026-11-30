@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Create account | Honey Chain{% endblock %}
+{% block content %}
+<section class="container auth-shell">
+  <div class="row justify-content-center">
+    <div class="col-lg-10 col-xl-9">
+      <div class="auth-card">
+        <div class="row g-0">
+          <aside class="col-md-4">
+            <div class="auth-panel d-flex flex-column justify-content-between">
+              <div><span class="eyebrow">Join the network</span><h2 class="h2 mt-3">Start with a better record.</h2><p class="mt-3 mb-0">Create a beekeeper account to register harvests and share traceable batch records.</p></div>
+              <p class="small mt-5 mb-0">Other participant roles are assigned by an administrator.</p>
+            </div>
+          </aside>
+          <div class="col-md-8 auth-content">
+            <span class="eyebrow">Beekeeper / producer</span>
+            <h1 class="h2 mt-2">Create your account</h1>
+            <p class="text-muted mb-4">Add your details below. You can update your profile after registration.</p>
+            <form method="post">{% csrf_token %}{% include "includes/form_fields.html" %}<button class="btn btn-forest w-100 mt-2" type="submit">Create beekeeper account</button></form>
+            <p class="mt-4 mb-0">Already registered? <a href="{% url 'accounts:login' %}">Log in</a></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

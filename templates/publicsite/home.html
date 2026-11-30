@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Honey Chain | Follow every batch{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="container hero-inner">
+    <div class="row align-items-center g-5">
+      <div class="col-lg-7">
+        <span class="eyebrow">From apiary to shelf</span>
+        <h1 class="display-2 fw-bold mt-3">Good honey has a story worth following.</h1>
+        <p class="lead mt-4 mb-4">Bring harvest details, supply-chain updates, and batch verification together in one clear journey.</p>
+        <div class="d-flex flex-wrap gap-3">
+          <a class="btn btn-honey btn-lg px-4" href="#verify">Verify a batch <span aria-hidden="true">→</span></a>
+          <a class="btn btn-outline-light btn-lg px-4" href="{% url 'publicsite:how_it_works' %}">Explore the process</a>
+        </div>
+        <p class="small mt-4 mb-0 text-white-50">Scan a batch QR code or enter its ID. No account is needed.</p>
+      </div>
+      <div class="col-lg-5">
+        <div class="hero-card">
+          <span class="eyebrow">The traceability journey</span>
+          <h2 class="h3 mt-2">A shared record at every step.</h2>
+          <ul class="journey-list">
+            <li><span class="journey-icon">1</span><div><strong>Harvest recorded</strong><small>Origin, date, and batch details</small></div></li>
+            <li><span class="journey-icon">2</span><div><strong>Handling documented</strong><small>Authorized partner updates</small></div></li>
+            <li><span class="journey-icon">3</span><div><strong>Publicly reviewable</strong><small>Batch history and commitment status</small></div></li>
+          </ul>
+          <p class="small mt-4 mb-0">An illustrative overview of how records move through Honey Chain.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="trust-strip">
+  <div class="container py-4">
+    <div class="row g-3">
+      <div class="col-md-4"><div class="trust-item"><span class="trust-mark">01</span><span>Details stay in the application database</span></div></div>
+      <div class="col-md-4"><div class="trust-item"><span class="trust-mark">02</span><span>Access follows each participant's role</span></div></div>
+      <div class="col-md-4"><div class="trust-item"><span class="trust-mark">03</span><span>Verification is transparent about its limits</span></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="container section-space">
+  <div class="section-heading">
+    <span class="eyebrow">One connected supply chain</span>
+    <h2 class="display-6 fw-bold">From the first record to the final scan.</h2>
+    <p class="mb-0">Honey Chain gives each participant a clear place in the batch journey, while consumers can review the published record without signing in.</p>
+  </div>
+  <div class="row g-4">
+    <div class="col-md-4"><article class="feature-card"><div class="feature-icon" aria-hidden="true">01</div><h2 class="h4">Capture the harvest</h2><p class="mb-0">Beekeepers record variety, harvest date, quantity, origin, and user-entered quality details.</p></article></div>
+    <div class="col-md-4"><article class="feature-card"><div class="feature-icon" aria-hidden="true">02</div><h2 class="h4">Follow each hand-off</h2><p class="mb-0">Assigned processors and distributors add permitted processing, packaging, dispatch, and receipt events.</p></article></div>
+    <div class="col-md-4"><article class="feature-card"><div class="feature-icon" aria-hidden="true">03</div><h2 class="h4">Check the record</h2><p class="mb-0">A QR code opens batch details, the supply-chain timeline, and the selected-data verification status.</p></article></div>
+  </div>
+</section>
+
+<section class="verify-band" id="verify">
+  <div class="container section-space">
+    <div class="row align-items-center g-4">
+      <div class="col-lg-6">
+        <span class="eyebrow">Consumer verification</span>
+        <h2 class="display-6 fw-bold mt-2">Have a batch ID?</h2>
+        <p class="text-muted mb-0">Enter the identifier printed beside the QR code to open its public traceability record.</p>
+      </div>
+      <div class="col-lg-6">
+        <form id="verify-form" class="verify-form d-flex gap-2" action="#" method="get">
+          <label class="visually-hidden" for="batch-id">Batch ID</label>
+          <input class="form-control form-control-lg" id="batch-id" name="batch_id" placeholder="e.g. HC-20260101-ABC123" autocomplete="off" required>
+          <button class="btn btn-forest btn-lg px-4" type="submit">Find batch <span aria-hidden="true">→</span></button>
+        </form>
+        <p class="small text-muted mt-2 mb-0">Public batch pages can also be opened directly by scanning their QR code.</p>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById("verify-form").addEventListener("submit", function (event) {
+  event.preventDefault();
+  const batchId = document.getElementById("batch-id").value.trim();
+  if (batchId) window.location.href = "/verify/" + encodeURIComponent(batchId) + "/";
+});
+</script>
+{% endblock %}

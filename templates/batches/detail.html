@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ batch.batch_id }} | Honey Chain{% endblock %}
+{% block content %}
+<section class="page-heading"><div class="container py-4 py-lg-5 d-flex flex-column flex-lg-row justify-content-between gap-4">
+  <div><span class="eyebrow">Batch record</span><h1 class="display-6 fw-bold mt-2 mb-2">{{ batch.batch_id }}</h1><p class="mb-0"><span class="badge text-bg-light">{{ batch.get_status_display }}</span> <span class="text-muted ms-2">Created {{ batch.created_at|date:"M j, Y" }}</span></p></div>
+  <div class="d-flex align-items-start gap-2"><a class="btn btn-outline-forest" href="{% url 'verification:verify' batch.batch_id %}">Public verification</a>{% if batch.qr_code %}<a class="btn btn-forest" href="{% url 'batches:qr_download' batch.batch_id %}">Download QR</a>{% endif %}</div>
+</div></section>
+<section class="container pb-5">
+  <div class="row g-4">
+    <div class="col-lg-8">
+      <div class="content-card"><h2 class="h5 mb-3">Harvest information</h2><dl class="row detail-list mb-0">
+        <dt class="col-sm-4">Variety</dt><dd class="col-sm-8">{{ batch.variety }}</dd>
+        <dt class="col-sm-4">Origin</dt><dd class="col-sm-8">{{ batch.origin }}</dd>
+        <dt class="col-sm-4">Harvest date</dt><dd class="col-sm-8">{{ batch.harvest_date|date:"M j, Y" }}</dd>
+        <dt class="col-sm-4">Quantity</dt><dd class="col-sm-8">{{ batch.quantity_kg }} kg</dd>
+        <dt class="col-sm-4">Moisture</dt><dd class="col-sm-8">{% if batch.moisture_percentage is not None %}{{ batch.moisture_percentage }}%{% else %}Not provided{% endif %}</dd>
+        <dt class="col-sm-4">Quality details</dt><dd class="col-sm-8">{{ batch.quality_details|linebreaksbr }}</dd>
+      </dl></div>
+      <div class="content-card mt-4"><h2 class="h5">Supply-chain history</h2>
+        {% if batch.events.all %}<ol class="timeline">{% for event in batch.events.all %}<li><div class="timeline-dot"></div><div><div class="d-flex flex-wrap justify-content-between gap-2"><strong>{{ event.get_event_type_display }}</strong><time class="text-muted small">{{ event.occurred_at|date:"M j, Y H:i" }}</time></div><div>{{ event.location }}</div><p class="text-muted mb-1">{{ event.description }}</p><small class="text-muted">Recorded by {{ event.responsible_user.get_full_name|default:event.responsible_user.username }}</small></div></li>{% endfor %}</ol>{% else %}<p class="text-muted mb-0">No events yet.</p>{% endif %}
+      </div>
+      {% if can_manage and event_form.fields.event_type.choices %}
+      <div class="content-card mt-4"><h2 class="h5">Add a traceability event</h2><p class="text-muted">Event options are limited according to your role and assignment.</p>
+        <form method="post">{% csrf_token %}{% include "includes/form_fields.html" %}<button class="btn btn-forest" type="submit">Record event</button></form>
+      </div>{% endif %}
+    </div>
+    <div class="col-lg-4">
+      <div class="content-card"><h2 class="h5">Blockchain status</h2><p><span class="status-pill">{{ blockchain_status }}</span></p>
+        {% if batch.blockchain_record.transaction_hash %}<p class="small text-muted mb-1">Sepolia transaction</p><code class="small text-break">{{ batch.blockchain_record.transaction_hash }}</code>{% endif %}
+        <p class="small text-muted mt-3 mb-0">A matching digest only indicates selected stored fields match their commitment. It does not certify physical origin or quality.</p>
+      </div>
+      {% if batch.qr_code %}<div class="content-card mt-4 text-center"><h2 class="h5">Batch QR code</h2><img class="qr-preview" src="{{ batch.qr_code.image.url }}" alt="QR code for batch {{ batch.batch_id }}"><p class="small text-muted mt-2 mb-0">Scan to open the public verification record.</p></div>{% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}

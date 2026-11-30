@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} | Honey Chain{% endblock %}
+{% block content %}
+<section class="page-heading"><div class="container py-4 py-lg-5"><span class="eyebrow">Beekeeper / producer</span><h1 class="display-6 fw-bold mt-2 mb-2">{{ title }}</h1><p class="mb-0">Start a clear, traceable record for a new honey harvest.</p></div></section>
+<section class="container py-5">
+  <div class="row g-4 align-items-start">
+    <div class="col-lg-8"><div class="content-card">
+      <h2 class="h4 mb-2">Harvest details</h2><p class="text-muted mb-4">Enter accurate information for the batch. Details shown on the public verification page should not include private information.</p>
+      <form method="post">{% csrf_token %}{% include "includes/form_fields.html" %}<div class="d-flex flex-wrap gap-2 mt-4"><button class="btn btn-forest px-4" type="submit">Save batch and generate QR</button><a class="btn btn-outline-forest" href="{% url 'batches:list' %}">Cancel</a></div></form>
+    </div></div>
+    <aside class="col-lg-4"><div class="content-card"><span class="eyebrow">Before you save</span><h2 class="h5 mt-2">A useful batch record</h2><ul class="list-unstyled d-grid gap-3 mt-4 mb-0">
+      <li class="d-flex gap-2"><span class="text-success fw-bold">✓</span><span class="small">Check the harvest date, origin, and quantity.</span></li>
+      <li class="d-flex gap-2"><span class="text-success fw-bold">✓</span><span class="small">Only enter details appropriate for public viewing.</span></li>
+      <li class="d-flex gap-2"><span class="text-success fw-bold">✓</span><span class="small">A unique batch ID and QR code are generated after saving.</span></li>
+    </ul><p class="small text-muted border-top pt-3 mt-4 mb-0">Blockchain verification checks selected saved fields; it does not independently confirm physical honey quality or origin.</p></div></aside>
+  </div>
+</section>
+{% endblock %}

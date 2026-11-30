@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Verify {{ batch.batch_id }} | Honey Chain{% endblock %}
+{% block content %}
+<section class="page-heading"><div class="container py-4 py-lg-5"><span class="eyebrow">Public batch record</span><h1 class="display-6 fw-bold mt-2">{{ batch.batch_id }}</h1><p class="mb-0">A transparent view of the information recorded for this batch.</p></div></section>
+<section class="container pb-5">
+  <div class="content-card mb-4"><div class="d-flex flex-column flex-md-row justify-content-between gap-3 align-items-md-center">
+    <div><h2 class="h5 mb-1">Selected-data verification</h2><p class="text-muted mb-0">Status: <strong>{{ blockchain_status }}</strong></p></div>
+    {% if blockchain_status == "Verified" or blockchain_status == "Mock Verified (local only)" %}<span class="verification-mark">✓</span>{% else %}<span class="verification-mark verification-pending">i</span>{% endif %}
+  </div><p class="small text-muted mt-3 mb-0">A verified digest means selected database fields match a stored commitment. It does not independently prove physical honey origin, quality, or authenticity. Local mock verification is not a blockchain transaction.</p>
+  </div>
+  <div class="row g-4">
+    <div class="col-lg-5"><div class="content-card h-100"><h2 class="h5">Batch information</h2><dl class="row detail-list mb-0">
+      <dt class="col-5">Variety</dt><dd class="col-7">{{ batch.variety }}</dd>
+      <dt class="col-5">Origin</dt><dd class="col-7">{{ batch.origin }}</dd>
+      <dt class="col-5">Harvest date</dt><dd class="col-7">{{ batch.harvest_date|date:"M j, Y" }}</dd>
+      <dt class="col-5">Quantity</dt><dd class="col-7">{{ batch.quantity_kg }} kg</dd>
+      <dt class="col-5">Moisture</dt><dd class="col-7">{% if batch.moisture_percentage is not None %}{{ batch.moisture_percentage }}%{% else %}Not provided{% endif %}</dd>
+      <dt class="col-5">Status</dt><dd class="col-7">{{ batch.get_status_display }}</dd>
+      <dt class="col-5">Quality details</dt><dd class="col-7">{{ batch.quality_details|linebreaksbr }}</dd>
+    </dl></div></div>
+    <div class="col-lg-7"><div class="content-card h-100"><h2 class="h5">Supply-chain history</h2>
+      {% if batch.events.all %}<ol class="timeline">{% for event in batch.events.all %}<li><div class="timeline-dot"></div><div><div class="d-flex flex-wrap justify-content-between gap-2"><strong>{{ event.get_event_type_display }}</strong><time class="text-muted small">{{ event.occurred_at|date:"M j, Y H:i" }}</time></div><div>{{ event.location }}</div><p class="text-muted mb-0">{{ event.description }}</p></div></li>{% endfor %}</ol>{% else %}<p class="text-muted mb-0">No supply-chain events have been recorded.</p>{% endif %}
+    </div></div>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Traceability history | Honey Chain{% endblock %}
+{% block content %}
+<section class="page-heading"><div class="container py-4 py-lg-5"><span class="eyebrow">Supply-chain history</span><h1 class="display-6 fw-bold mt-2 mb-2">Traceability events</h1><p class="mb-0">Recent updates for batches you own or are assigned to.</p></div></section>
+<section class="container py-4 py-lg-5">
+  <div class="content-card">
+    {% if events %}
+      <div class="table-responsive"><table class="table align-middle">
+        <thead><tr><th>Event</th><th>Batch</th><th>Location</th><th>Recorded by</th><th>Date and time</th></tr></thead>
+        <tbody>
+          {% for event in events %}
+            <tr>
+              <td><span class="event-label">{{ event.get_event_type_display }}</span></td>
+              <td><a class="fw-semibold text-nowrap" href="{% url 'batches:detail' event.batch.batch_id %}">{{ event.batch.batch_id }}</a></td>
+              <td>{{ event.location }}</td>
+              <td>{{ event.responsible_user.get_full_name|default:event.responsible_user.username }}</td>
+              <td class="text-nowrap">{{ event.occurred_at|date:"M j, Y · H:i" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table></div>
+    {% else %}
+      <div class="empty-state"><span class="feature-icon mx-auto">T</span><h2 class="h5">No activity yet</h2><p class="mb-0">Events for your accessible batches will appear here.</p></div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

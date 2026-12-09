@@ -113,20 +113,45 @@ class TraceabilityEventForm(forms.ModelForm):
         self.fields["corrects"].help_text = "Select only when recording a correction."
         apply_form_control_classes(self)
         correction_type = {TraceabilityEvent.EventType.CORRECTION}
-        allowed_types = {
-            User.Role.BEEKEEPER: {TraceabilityEvent.EventType.QUALITY} | correction_type,
-            User.Role.PROCESSOR: {
-                TraceabilityEvent.EventType.PROCESSING,
-                TraceabilityEvent.EventType.QUALITY,
-                TraceabilityEvent.EventType.PACKAGING,
-            } | correction_type,
-            User.Role.DISTRIBUTOR: {
-                TraceabilityEvent.EventType.DISPATCHED,
-                TraceabilityEvent.EventType.RECEIVED,
-                TraceabilityEvent.EventType.AVAILABLE,
-            } | correction_type,
-            User.Role.ADMIN: set(TraceabilityEvent.EventType.values),
-        }.get(user.role, set())
+        if user.role == User.Role.BEEKEEPER:
+            allowed_types = {TraceabilityEvent.EventType.QUALITY} | correction_type
+        elif user.role == User.Role.PROCESSOR:
+            if batch.status == HoneyBatch.Status.HARVESTED:
+                allowed_types = {TraceabilityEvent.EventType.PROCESSING} | correction_type
+                self.fields["event_type"].help_text = (
+                    "Record Processing first. After processing, record Packaging to hand "
+                    "the batch to distribution."
+                )
+            elif batch.status == HoneyBatch.Status.PROCESSING:
+                allowed_types = {
+                    TraceabilityEvent.EventType.QUALITY,
+                    TraceabilityEvent.EventType.PACKAGING,
+                } | correction_type
+                self.fields["event_type"].help_text = (
+                    "Record a quality inspection if needed, then record Packaging."
+                )
+            else:
+                allowed_types = correction_type
+        elif user.role == User.Role.DISTRIBUTOR:
+            distributor_next_event = {
+                HoneyBatch.Status.PACKAGED: TraceabilityEvent.EventType.DISPATCHED,
+                HoneyBatch.Status.DISPATCHED: TraceabilityEvent.EventType.RECEIVED,
+                HoneyBatch.Status.RECEIVED: TraceabilityEvent.EventType.AVAILABLE,
+            }.get(batch.status)
+            allowed_types = (
+                {distributor_next_event} | correction_type
+                if distributor_next_event
+                else set()
+            )
+            self.fields["event_type"].help_text = {
+                HoneyBatch.Status.PACKAGED: "Record dispatch when the shipment leaves.",
+                HoneyBatch.Status.DISPATCHED: "Record receipt when the shipment arrives.",
+                HoneyBatch.Status.RECEIVED: "Record when the batch is available for sale.",
+            }.get(batch.status, "")
+        elif user.role == User.Role.ADMIN or user.is_superuser:
+            allowed_types = set(TraceabilityEvent.EventType.values)
+        else:
+            allowed_types = set()
         self.fields["event_type"].choices = [
             (value, label)
             for value, label in TraceabilityEvent.EventType.choices

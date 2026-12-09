@@ -47,6 +47,9 @@
       <div class="content-card mt-4" id="traceability-event"><h2 class="h5">Add a traceability event</h2><p class="text-muted">Event options are limited according to your role and assignment. Existing events cannot be edited; use a correction event to amend the record.</p>
         <form method="post" action="#traceability-event">{% csrf_token %}{% include "includes/form_fields.html" with form=event_form %}<button class="btn btn-forest" type="submit">Record event</button></form>
       </div>{% endif %}
+      {% if can_manage and request.user.role == "distributor" and not event_form.fields.event_type.choices %}
+      <div class="content-card mt-4"><h2 class="h5">Waiting for processor handoff</h2><p class="text-muted mb-0">You can dispatch this batch after the processor records Processing and Packaging. Once the batch is packaged, the dispatch option will appear here.</p></div>
+      {% endif %}
     </div>
     <div class="col-lg-4">
       <div class="content-card"><h2 class="h5">Blockchain status</h2><p><span class="status-pill">{{ blockchain_status }}</span></p>
@@ -57,4 +60,25 @@
     </div>
   </div>
 </section>
+{% endblock %}
+{% block scripts %}
+{{ block.super }}
+<script>
+  (function () {
+    const eventType = document.getElementById("id_event_type");
+    const corrects = document.getElementById("id_corrects");
+    if (!eventType || !corrects) return;
+
+    const correctsGroup = corrects.closest(".mb-3");
+    function updateCorrectionField() {
+      const isCorrection = eventType.value === "correction";
+      correctsGroup.hidden = !isCorrection;
+      corrects.required = isCorrection;
+      if (!isCorrection) corrects.value = "";
+    }
+
+    eventType.addEventListener("change", updateCorrectionField);
+    updateCorrectionField();
+  }());
+</script>
 {% endblock %}

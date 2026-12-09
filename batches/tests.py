@@ -250,6 +250,21 @@ class BatchWorkflowTests(TestCase):
         self.assertEqual(len(event.event_hash), 64)
         self.assertTrue(event.verify_integrity())
 
+        packaging_response = self.client.post(
+            reverse("batches:detail", args=(batch.batch_id,)),
+            {
+                "event_type": TraceabilityEvent.EventType.PACKAGING,
+                "location": "Packaging facility",
+                "description": "Honey packed and ready for distribution.",
+            },
+        )
+        self.assertRedirects(
+            packaging_response,
+            f"{reverse('batches:detail', args=(batch.batch_id,))}#traceability-event",
+        )
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, HoneyBatch.Status.PACKAGED)
+
     def test_assigned_processor_sees_event_fields_and_validation_errors(self):
         batch = HoneyBatch.objects.create(beekeeper=self.beekeeper, **self.batch_payload())
         processor = User.objects.create_user(
@@ -275,6 +290,115 @@ class BatchWorkflowTests(TestCase):
         self.assertEqual(post_response.status_code, 200)
         self.assertContains(post_response, "This field is required.")
         self.assertFalse(batch.events.exclude(event_type=TraceabilityEvent.EventType.HARVESTED).exists())
+
+    def test_assigned_distributor_can_record_dispatch_after_packaging(self):
+        batch = HoneyBatch.objects.create(
+            beekeeper=self.beekeeper,
+            status=HoneyBatch.Status.PACKAGED,
+            **self.batch_payload(),
+        )
+        distributor = User.objects.create_user(
+            username="dispatch-distributor",
+            email="dispatch-distributor@example.test",
+            password="A-strong-test-password-2026",
+            role=User.Role.DISTRIBUTOR,
+        )
+        BatchAssignment.objects.create(
+            batch=batch,
+            user=distributor,
+            assigned_by=self.beekeeper,
+        )
+        self.client.force_login(distributor)
+        detail_url = reverse("batches:detail", args=(batch.batch_id,))
+
+        get_response = self.client.get(detail_url)
+        self.assertContains(get_response, 'name="event_type"')
+        self.assertContains(get_response, "Dispatched")
+
+        post_response = self.client.post(
+            detail_url,
+            {
+                "event_type": TraceabilityEvent.EventType.DISPATCHED,
+                "location": "Distribution center",
+                "description": "Shipment left the facility.",
+            },
+        )
+
+        self.assertRedirects(
+            post_response,
+            f"{detail_url}#traceability-event",
+        )
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, HoneyBatch.Status.DISPATCHED)
+
+        received_response = self.client.post(
+            detail_url,
+            {
+                "event_type": TraceabilityEvent.EventType.RECEIVED,
+                "location": "Warehouse",
+                "description": "Shipment received.",
+            },
+        )
+        self.assertRedirects(
+            received_response,
+            f"{detail_url}#traceability-event",
+        )
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, HoneyBatch.Status.RECEIVED)
+
+        available_response = self.client.post(
+            detail_url,
+            {
+                "event_type": TraceabilityEvent.EventType.AVAILABLE,
+                "location": "Retail outlet",
+                "description": "Batch is available for sale.",
+            },
+        )
+        self.assertRedirects(
+            available_response,
+            f"{detail_url}#traceability-event",
+        )
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, HoneyBatch.Status.AVAILABLE)
+
+    def test_distributor_cannot_dispatch_before_processor_packages_batch(self):
+        batch = HoneyBatch.objects.create(
+            beekeeper=self.beekeeper,
+            **self.batch_payload(),
+        )
+        distributor = User.objects.create_user(
+            username="waiting-distributor",
+            email="waiting-distributor@example.test",
+            password="A-strong-test-password-2026",
+            role=User.Role.DISTRIBUTOR,
+        )
+        BatchAssignment.objects.create(
+            batch=batch,
+            user=distributor,
+            assigned_by=self.beekeeper,
+        )
+        self.client.force_login(distributor)
+        detail_url = reverse("batches:detail", args=(batch.batch_id,))
+
+        get_response = self.client.get(detail_url)
+        self.assertContains(get_response, "Waiting for processor handoff")
+        self.assertNotContains(get_response, 'name="event_type"')
+
+        post_response = self.client.post(
+            detail_url,
+            {
+                "event_type": TraceabilityEvent.EventType.DISPATCHED,
+                "location": "Distribution center",
+                "description": "Too early.",
+            },
+        )
+        self.assertEqual(post_response.status_code, 200)
+        self.assertTrue(post_response.context["event_form"].errors)
+        self.assertFalse(
+            batch.events.exclude(
+                event_type=TraceabilityEvent.EventType.HARVESTED,
+            ).exists()
+        )
 
     def test_assigned_processor_cannot_post_distributor_only_event_type(self):
         batch = HoneyBatch.objects.create(beekeeper=self.beekeeper, **self.batch_payload())

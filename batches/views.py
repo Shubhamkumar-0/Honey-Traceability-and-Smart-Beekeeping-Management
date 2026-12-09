@@ -6,9 +6,10 @@ from django.shortcuts import get_object_or_404, redirect, render
 from accounts.models import User
 from blockchain_app.services import verify_batch_commitment
 
-from .forms import HoneyBatchForm, TraceabilityEventForm
+from .forms import BatchAssignmentForm, HoneyBatchForm, TraceabilityEventForm
 from .models import HoneyBatch
 from .services import (
+    assign_batch,
     add_traceability_event,
     can_manage_batch,
     create_honey_batch,
@@ -48,24 +49,67 @@ def batch_create(request):
 def batch_detail(request, batch_id):
     batch = get_object_or_404(visible_batches(request.user), batch_id=batch_id)
     event_form = TraceabilityEventForm(user=request.user, batch=batch)
+    can_assign = (
+        request.user.role == User.Role.BEEKEEPER
+        and batch.beekeeper_id == request.user.pk
+    )
+    assignment_form = BatchAssignmentForm(batch=batch) if can_assign else None
     if request.method == "POST":
-        if not can_manage_batch(request.user, batch):
-            return HttpResponseForbidden("You are not assigned to this batch.")
-        event_form = TraceabilityEventForm(request.POST, user=request.user, batch=batch)
-        if event_form.is_valid():
-            add_traceability_event(
-                batch=batch,
+        if request.POST.get("action") == "assign_participant":
+            if not can_assign:
+                return HttpResponseForbidden(
+                    "Only the beekeeper who owns this batch can assign participants."
+                )
+            assignment_form = BatchAssignmentForm(request.POST, batch=batch)
+            if assignment_form.is_valid():
+                participant = assignment_form.cleaned_data["user"]
+                assign_batch(
+                    batch=batch,
+                    user=participant,
+                    assigned_by=request.user,
+                )
+                messages.success(
+                    request,
+                    f"{participant} can now access this batch.",
+                )
+                return redirect("batches:detail", batch_id=batch.batch_id)
+        else:
+            if not can_manage_batch(request.user, batch):
+                return HttpResponseForbidden("You are not assigned to this batch.")
+            event_form = TraceabilityEventForm(
+                request.POST,
                 user=request.user,
-                cleaned_data=event_form.cleaned_data,
+                batch=batch,
             )
-            messages.success(request, "Traceability event recorded.")
-            return redirect("batches:detail", batch_id=batch.batch_id)
+            if event_form.is_valid():
+                add_traceability_event(
+                    batch=batch,
+                    user=request.user,
+                    cleaned_data=event_form.cleaned_data,
+                )
+                messages.success(request, "Traceability event recorded.")
+                return redirect("batches:detail", batch_id=batch.batch_id)
     return render(
         request,
         "batches/detail.html",
         {
             "batch": batch,
             "event_form": event_form,
+            "can_assign": can_assign,
+            "assignment_form": assignment_form,
+            "assignable_participants_exist": (
+                assignment_form.fields["user"].queryset.exists()
+                if assignment_form
+                else False
+            ),
+            "assignments": (
+                batch.assignments.select_related("user").order_by(
+                    "user__role",
+                    "user__username",
+                )
+                if can_assign
+                else ()
+            ),
             "can_manage": can_manage_batch(request.user, batch),
             "blockchain_status": verify_batch_commitment(batch),
         },

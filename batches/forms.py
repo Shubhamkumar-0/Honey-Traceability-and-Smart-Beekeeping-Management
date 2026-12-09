@@ -5,7 +5,7 @@ from django.utils import timezone
 from accounts.models import User
 from config.forms import apply_form_control_classes
 
-from .models import HoneyBatch, TraceabilityEvent
+from .models import BatchAssignment, HoneyBatch, TraceabilityEvent
 
 
 class HoneyBatchForm(forms.ModelForm):
@@ -50,6 +50,30 @@ class HoneyBatchForm(forms.ModelForm):
         if harvest_date > timezone.localdate():
             raise ValidationError("Harvest date cannot be in the future.")
         return harvest_date
+
+
+class BatchAssignmentForm(forms.ModelForm):
+    class Meta:
+        model = BatchAssignment
+        fields = ("user",)
+        labels = {"user": "Processor or distributor"}
+
+    def __init__(self, *args, batch, **kwargs):
+        super().__init__(*args, **kwargs)
+        assigned_user_ids = batch.assignments.values_list("user_id", flat=True)
+        self.fields["user"].queryset = (
+            User.objects.filter(
+                role__in=(User.Role.PROCESSOR, User.Role.DISTRIBUTOR),
+                is_active=True,
+            )
+            .exclude(pk__in=assigned_user_ids)
+            .order_by("role", "username")
+        )
+        self.fields["user"].empty_label = "Select a participant"
+        self.fields["user"].label_from_instance = (
+            lambda user: f"{user.get_full_name() or user.username} — {user.get_role_display()}"
+        )
+        apply_form_control_classes(self)
 
 
 class TraceabilityEventForm(forms.ModelForm):

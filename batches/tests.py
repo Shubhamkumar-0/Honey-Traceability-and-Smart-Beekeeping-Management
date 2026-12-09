@@ -137,6 +137,85 @@ class BatchWorkflowTests(TestCase):
         )
         self.assertFalse(batch.events.exists())
 
+    def test_beekeeper_can_assign_owned_batch_to_processor_and_distributor(self):
+        for index, role in enumerate(
+            (User.Role.PROCESSOR, User.Role.DISTRIBUTOR),
+            start=1,
+        ):
+            with self.subTest(role=role):
+                batch = self.create_batch(
+                    f"HC-ASSIGN-{index:03d}",
+                    self.beekeeper,
+                )
+                participant = User.objects.create_user(
+                    username=f"participant-{index}",
+                    email=f"participant-{index}@example.test",
+                    password="A-strong-test-password-2026",
+                    role=role,
+                )
+                self.client.force_login(self.beekeeper)
+
+                response = self.client.post(
+                    reverse("batches:detail", args=(batch.batch_id,)),
+                    {
+                        "action": "assign_participant",
+                        "user": participant.pk,
+                    },
+                )
+
+                self.assertRedirects(
+                    response,
+                    reverse("batches:detail", args=(batch.batch_id,)),
+                )
+                self.assertTrue(
+                    BatchAssignment.objects.filter(
+                        batch=batch,
+                        user=participant,
+                        assigned_by=self.beekeeper,
+                    ).exists()
+                )
+                self.client.force_login(participant)
+                dashboard_response = self.client.get(reverse("dashboard:home"))
+                self.assertEqual(dashboard_response.context["batch_count"], 1)
+                self.assertContains(dashboard_response, batch.batch_id)
+
+    def test_processor_cannot_assign_a_batch_from_the_website(self):
+        batch = HoneyBatch.objects.create(beekeeper=self.beekeeper, **self.batch_payload())
+        processor = User.objects.create_user(
+            username="assigned-processor",
+            email="assigned-processor@example.test",
+            password="A-strong-test-password-2026",
+            role=User.Role.PROCESSOR,
+        )
+        another_processor = User.objects.create_user(
+            username="another-processor",
+            email="another-processor@example.test",
+            password="A-strong-test-password-2026",
+            role=User.Role.PROCESSOR,
+        )
+        BatchAssignment.objects.create(
+            batch=batch,
+            user=processor,
+            assigned_by=self.beekeeper,
+        )
+        self.client.force_login(processor)
+
+        response = self.client.post(
+            reverse("batches:detail", args=(batch.batch_id,)),
+            {
+                "action": "assign_participant",
+                "user": another_processor.pk,
+            },
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(
+            BatchAssignment.objects.filter(
+                batch=batch,
+                user=another_processor,
+            ).exists()
+        )
+
     def test_assigned_processor_can_record_processing_event(self):
         batch = HoneyBatch.objects.create(beekeeper=self.beekeeper, **self.batch_payload())
         processor = User.objects.create_user(

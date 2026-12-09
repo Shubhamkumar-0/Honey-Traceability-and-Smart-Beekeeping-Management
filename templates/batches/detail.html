@@ -19,6 +19,30 @@
       <div class="content-card mt-4"><h2 class="h5">Supply-chain history</h2>
         {% if batch.events.all %}<ol class="timeline">{% for event in batch.events.all %}<li><div class="timeline-dot"></div><div><div class="d-flex flex-wrap justify-content-between gap-2"><strong>{{ event.get_event_type_display }}</strong><time class="text-muted small">{{ event.occurred_at|date:"M j, Y H:i" }}</time></div><div>{{ event.location }}</div><p class="text-muted mb-1">{{ event.description }}</p><small class="text-muted">Recorded by {{ event.responsible_user.get_full_name|default:event.responsible_user.username }} · Event ID {{ event.pk }} · Database integrity: {% if event.verify_integrity %}intact{% else %}mismatch{% endif %}</small>{% if event.corrects %}<div class="small text-muted">Correction for event {{ event.corrects_id }}</div>{% endif %}</div></li>{% endfor %}</ol>{% else %}<p class="text-muted mb-0">No events yet.</p>{% endif %}
       </div>
+      {% if can_assign %}
+      <div class="content-card mt-4">
+        <h2 class="h5">Supply-chain participants</h2>
+        {% if assignments %}
+        <ul class="mb-3">
+          {% for assignment in assignments %}
+          <li>{{ assignment.user.get_full_name|default:assignment.user.username }} — {{ assignment.user.get_role_display }}</li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-muted">No participants are assigned to this batch yet.</p>
+        {% endif %}
+        {% if assignable_participants_exist %}
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="assign_participant">
+          {% include "includes/form_fields.html" with form=assignment_form %}
+          <button class="btn btn-forest" type="submit">Assign participant</button>
+        </form>
+        {% else %}
+        <p class="small text-muted mb-0">There are no unassigned processor or distributor accounts available. They must register on the website first.</p>
+        {% endif %}
+      </div>
+      {% endif %}
       {% if can_manage and event_form.fields.event_type.choices %}
       <div class="content-card mt-4"><h2 class="h5">Add a traceability event</h2><p class="text-muted">Event options are limited according to your role and assignment. Existing events cannot be edited; use a correction event to amend the record.</p>
         <form method="post">{% csrf_token %}{% include "includes/form_fields.html" %}<button class="btn btn-forest" type="submit">Record event</button></form>

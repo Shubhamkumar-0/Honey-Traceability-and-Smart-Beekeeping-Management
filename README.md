@@ -11,6 +11,8 @@ integrate IoT sensors.
 
 - Public account registration for beekeepers, processors, and distributors;
   administrator accounts are managed separately.
+- Beekeepers can assign their batches to registered processors and distributors
+  from the batch page; participants see only batches assigned to them.
 - Batch registration with generated identifiers, harvest and quality details,
   QR-code generation, and downloadable QR images.
 - Assigned supply-chain events with role-specific event permissions and

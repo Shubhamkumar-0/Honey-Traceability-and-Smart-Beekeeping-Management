@@ -6,11 +6,97 @@ from django.db.models import Count
 from django.shortcuts import render
 from django.urls import reverse
 
-from batches.models import QRCodeRecord, TraceabilityEvent
+from batches.models import HoneyBatch, QRCodeRecord, TraceabilityEvent
 from batches.services import visible_batches
 from blockchain_app.models import BlockchainRecord
 
 User = get_user_model()
+
+
+def _workflow_stages(role, batches):
+    if role == User.Role.PROCESSOR:
+        title = "Processing work queue"
+        description = "Move assigned honey batches through processing, quality checks, and packaging."
+        stage_definitions = (
+            (
+                "Awaiting processing",
+                (HoneyBatch.Status.HARVESTED,),
+                "Start processing and record the update.",
+                "Record processing",
+                True,
+            ),
+            (
+                "In processing",
+                (HoneyBatch.Status.PROCESSING,),
+                "Record a quality inspection or packaging update.",
+                "Update processing",
+                True,
+            ),
+            (
+                "Ready for handoff",
+                (HoneyBatch.Status.PACKAGED,),
+                "Processing is complete; the batch is ready for distribution.",
+                "View packaged batch",
+                False,
+            ),
+        )
+    elif role == User.Role.DISTRIBUTOR:
+        title = "Distribution work queue"
+        description = "Track assigned batches from processor handoff through sale availability."
+        stage_definitions = (
+            (
+                "Waiting for processor",
+                (HoneyBatch.Status.HARVESTED, HoneyBatch.Status.PROCESSING),
+                "Wait for processing and packaging before dispatch.",
+                "View batch",
+                False,
+            ),
+            (
+                "Ready to dispatch",
+                (HoneyBatch.Status.PACKAGED,),
+                "Record dispatch when the shipment leaves the facility.",
+                "Record dispatch",
+                True,
+            ),
+            (
+                "In transit",
+                (HoneyBatch.Status.DISPATCHED,),
+                "Record receipt when the shipment arrives.",
+                "Record receipt",
+                True,
+            ),
+            (
+                "Received",
+                (HoneyBatch.Status.RECEIVED,),
+                "Confirm when the batch is available for sale.",
+                "Mark available for sale",
+                True,
+            ),
+            (
+                "Available for sale",
+                (HoneyBatch.Status.AVAILABLE,),
+                "This batch has completed the distribution workflow.",
+                "Review batch",
+                False,
+            ),
+        )
+    else:
+        return "", "", []
+
+    stages = []
+    for label, statuses, description, action_label, can_update in stage_definitions:
+        stage_batches = batches.filter(status__in=statuses).order_by("created_at")
+        stages.append(
+            {
+                "label": label,
+                "description": description,
+                "action_label": action_label,
+                "can_update": can_update,
+                "count": stage_batches.count(),
+                "batches": stage_batches[:5],
+            }
+        )
+    return title, description, stages
 
 
 @login_required
@@ -82,6 +168,11 @@ def home(request):
             batch__in=batches
         ).select_related("batch").order_by("-updated_at")[:6],
     }
+    (
+        context["workflow_title"],
+        context["workflow_description"],
+        context["workflow_stages"],
+    ) = _workflow_stages(request.user.role, batches)
     if request.user.role == User.Role.ADMIN or request.user.is_superuser:
         context["admin_metrics"] = {
             "users": User.objects.count(),

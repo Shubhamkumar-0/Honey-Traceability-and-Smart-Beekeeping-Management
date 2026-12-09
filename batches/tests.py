@@ -234,7 +234,10 @@ class BatchWorkflowTests(TestCase):
                 "description": "Filtered and settled.",
             },
         )
-        self.assertRedirects(response, reverse("batches:detail", args=(batch.batch_id,)))
+        self.assertRedirects(
+            response,
+            f"{reverse('batches:detail', args=(batch.batch_id,))}#traceability-event",
+        )
         batch.refresh_from_db()
         self.assertEqual(batch.status, HoneyBatch.Status.PROCESSING)
         self.assertTrue(
@@ -246,6 +249,32 @@ class BatchWorkflowTests(TestCase):
         event = batch.events.get(event_type=TraceabilityEvent.EventType.PROCESSING)
         self.assertEqual(len(event.event_hash), 64)
         self.assertTrue(event.verify_integrity())
+
+    def test_assigned_processor_sees_event_fields_and_validation_errors(self):
+        batch = HoneyBatch.objects.create(beekeeper=self.beekeeper, **self.batch_payload())
+        processor = User.objects.create_user(
+            username="form-processor",
+            email="form-processor@example.test",
+            password="A-strong-test-password-2026",
+            role=User.Role.PROCESSOR,
+        )
+        BatchAssignment.objects.create(
+            batch=batch,
+            user=processor,
+            assigned_by=self.beekeeper,
+        )
+        self.client.force_login(processor)
+        detail_url = reverse("batches:detail", args=(batch.batch_id,))
+
+        get_response = self.client.get(detail_url)
+        self.assertContains(get_response, 'name="event_type"')
+        self.assertContains(get_response, 'name="location"')
+        self.assertContains(get_response, 'name="description"')
+
+        post_response = self.client.post(detail_url, {})
+        self.assertEqual(post_response.status_code, 200)
+        self.assertContains(post_response, "This field is required.")
+        self.assertFalse(batch.events.exclude(event_type=TraceabilityEvent.EventType.HARVESTED).exists())
 
     def test_assigned_processor_cannot_post_distributor_only_event_type(self):
         batch = HoneyBatch.objects.create(beekeeper=self.beekeeper, **self.batch_payload())
@@ -334,7 +363,10 @@ class BatchWorkflowTests(TestCase):
             },
         )
 
-        self.assertRedirects(response, reverse("batches:detail", args=(batch.batch_id,)))
+        self.assertRedirects(
+            response,
+            f"{reverse('batches:detail', args=(batch.batch_id,))}#traceability-event",
+        )
         correction = batch.events.get(event_type=TraceabilityEvent.EventType.CORRECTION)
         self.assertEqual(correction.corrects_id, original_event.pk)
         self.assertTrue(correction.verify_integrity())

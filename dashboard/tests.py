@@ -152,3 +152,60 @@ class DashboardTests(TestCase):
                 )
                 self.assertContains(response, "HC-ACCESSIBLE-001")
                 self.assertNotContains(response, "HC-PRIVATE-002")
+
+    def test_processor_and_distributor_dashboards_show_distinct_work_queues(self):
+        processor = User.objects.create_user(
+            username="queue-processor",
+            email="queue-processor@example.test",
+            password="A-strong-test-password-2026",
+            role=User.Role.PROCESSOR,
+        )
+        distributor = User.objects.create_user(
+            username="queue-distributor",
+            email="queue-distributor@example.test",
+            password="A-strong-test-password-2026",
+            role=User.Role.DISTRIBUTOR,
+        )
+        self.batch.status = HoneyBatch.Status.PACKAGED
+        self.batch.save(update_fields=("status",))
+        for participant in (processor, distributor):
+            BatchAssignment.objects.create(
+                batch=self.batch,
+                user=participant,
+                assigned_by=self.beekeeper,
+            )
+
+        self.client.force_login(processor)
+        processor_response = self.client.get(reverse("dashboard:home"))
+        self.assertEqual(
+            processor_response.context["workflow_title"],
+            "Processing work queue",
+        )
+        processor_stages = processor_response.context["workflow_stages"]
+        self.assertEqual(
+            [stage["label"] for stage in processor_stages],
+            ["Awaiting processing", "In processing", "Ready for handoff"],
+        )
+        self.assertEqual(processor_stages[2]["count"], 1)
+        self.assertContains(processor_response, "Ready for handoff")
+
+        self.client.force_login(distributor)
+        distributor_response = self.client.get(reverse("dashboard:home"))
+        self.assertEqual(
+            distributor_response.context["workflow_title"],
+            "Distribution work queue",
+        )
+        distributor_stages = distributor_response.context["workflow_stages"]
+        self.assertEqual(
+            [stage["label"] for stage in distributor_stages],
+            [
+                "Waiting for processor",
+                "Ready to dispatch",
+                "In transit",
+                "Received",
+                "Available for sale",
+            ],
+        )
+        self.assertEqual(distributor_stages[1]["count"], 1)
+        self.assertContains(distributor_response, "Record dispatch")
+        self.assertNotContains(distributor_response, "Processing work queue")

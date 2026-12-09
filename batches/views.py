@@ -2,6 +2,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import FileResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
 from accounts.models import User
 from blockchain_app.services import verify_batch_commitment
@@ -88,7 +89,8 @@ def batch_detail(request, batch_id):
                     cleaned_data=event_form.cleaned_data,
                 )
                 messages.success(request, "Traceability event recorded.")
-                return redirect("batches:detail", batch_id=batch.batch_id)
+                detail_url = reverse("batches:detail", args=(batch.batch_id,))
+                return redirect(f"{detail_url}#traceability-event")
     return render(
         request,
         "batches/detail.html",

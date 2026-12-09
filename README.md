@@ -21,7 +21,8 @@ integrate IoT sensors.
   blockchain status.
 - Role-scoped dashboard counts, recent activity, batch status, and a chart;
   separate workspace pages for traceability history, QR codes, and blockchain
-  submissions.
+  submissions, with processing and distribution work queues for assigned
+  batches.
 - Administrator dashboard totals and Django admin tools for user, batch,
   assignment, traceability, QR, and blockchain-record management.
 - Django admin, SQLite development storage, and PostgreSQL-compatible settings.

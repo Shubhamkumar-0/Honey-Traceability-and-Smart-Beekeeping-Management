@@ -76,6 +76,24 @@ class BatchAssignmentForm(forms.ModelForm):
         apply_form_control_classes(self)
 
 
+class BatchDeleteConfirmationForm(forms.Form):
+    confirmation = forms.CharField(
+        max_length=32,
+        label="Type the batch ID to confirm",
+    )
+
+    def __init__(self, *args, expected_batch_id, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.expected_batch_id = expected_batch_id
+        apply_form_control_classes(self)
+
+    def clean_confirmation(self):
+        confirmation = self.cleaned_data["confirmation"]
+        if confirmation != self.expected_batch_id:
+            raise ValidationError("Enter the batch ID exactly as shown to confirm deletion.")
+        return confirmation
+
+
 class TraceabilityEventForm(forms.ModelForm):
     class Meta:
         model = TraceabilityEvent

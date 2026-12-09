@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Delete {{ batch.batch_id }} | Honey Chain{% endblock %}
+{% block content %}
+<section class="container py-5">
+  <div class="row justify-content-center">
+    <div class="col-lg-8">
+      <div class="content-card">
+        <span class="eyebrow text-danger">Permanent action</span>
+        <h1 class="h2 mt-2">Delete batch {{ batch.batch_id }}?</h1>
+        <p>This permanently removes the batch and its local traceability history, participant assignments, QR record, and blockchain database record.</p>
+        <div class="alert alert-warning" role="alert">
+          This cannot be undone. If a transaction was submitted to a blockchain, it cannot be deleted there; the on-chain record will remain even after this website record is removed.
+        </div>
+        <form method="post">
+          {% csrf_token %}
+          {% include "includes/form_fields.html" %}
+          <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-danger" type="submit">Permanently delete batch</button>
+            <a class="btn btn-outline-forest" href="{% url 'batches:detail' batch.batch_id %}">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

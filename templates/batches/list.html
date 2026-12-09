@@ -6,8 +6,8 @@
   {% if request.user.role == "beekeeper" or request.user.is_superuser %}<a class="btn btn-forest" href="{% url 'batches:create' %}">Register a batch</a>{% endif %}
 </div></section>
 <section class="container pb-5"><div class="content-card">
-  {% if batches %}<div class="table-responsive"><table class="table align-middle"><thead><tr><th>Batch ID</th><th>Variety</th><th>Origin</th><th>Harvest date</th><th>Quantity</th><th>Status</th><th></th></tr></thead><tbody>
-  {% for batch in batches %}<tr><td class="fw-semibold">{{ batch.batch_id }}</td><td>{{ batch.variety }}</td><td>{{ batch.origin }}</td><td>{{ batch.harvest_date|date:"M j, Y" }}</td><td>{{ batch.quantity_kg }} kg</td><td><span class="badge text-bg-light">{{ batch.get_status_display }}</span></td><td><a class="btn btn-sm btn-outline-forest" href="{% url 'batches:detail' batch.batch_id %}">Details</a></td></tr>{% endfor %}
+  {% if batches %}<div class="table-responsive"><table class="table align-middle"><thead><tr><th>Batch ID</th><th>Variety</th><th>Origin</th><th>Harvest date</th><th>Quantity</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+  {% for batch in batches %}<tr><td class="fw-semibold">{{ batch.batch_id }}</td><td>{{ batch.variety }}</td><td>{{ batch.origin }}</td><td>{{ batch.harvest_date|date:"M j, Y" }}</td><td>{{ batch.quantity_kg }} kg</td><td><span class="badge text-bg-light">{{ batch.get_status_display }}</span></td><td class="text-nowrap"><a class="btn btn-sm btn-outline-forest" href="{% url 'batches:detail' batch.batch_id %}">Details</a>{% if request.user.role == "beekeeper" and batch.beekeeper_id == request.user.pk %} <a class="btn btn-sm btn-outline-danger" href="{% url 'batches:delete' batch.batch_id %}">Delete</a>{% endif %}</td></tr>{% endfor %}
   </tbody></table></div>{% else %}<div class="empty-state"><h2 class="h5">No batches to show</h2><p class="mb-0">New records or assigned batches will appear here.</p></div>{% endif %}
 </div></section>
 {% endblock %}

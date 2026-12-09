@@ -82,7 +82,24 @@
   </div>
   {% else %}
   <div class="row g-4 mt-1">
-    <div class="col-lg-5"><div class="content-card h-100"><div class="mb-3"><span class="eyebrow">At a glance</span><h2 class="h5 mt-1 mb-0">Batch status</h2></div><div class="chart-wrap"><canvas id="statusChart" role="img" aria-label="Chart showing accessible batch counts by status"></canvas></div>{% if not batch_count %}<p class="text-muted mb-0">Batch status data will appear when you have access to batches.</p>{% endif %}</div></div>
+    <div class="col-lg-5"><div class="content-card h-100">
+      <div class="mb-3"><span class="eyebrow">At a glance</span><h2 class="h5 mt-1 mb-0">Batch status</h2></div>
+      <div class="chart-wrap" id="statusChartWrap" hidden><canvas id="statusChart" role="img" aria-label="Chart showing accessible batch counts by status"></canvas></div>
+      <div id="statusFallback">
+        {% if status_breakdown %}
+          {% for item in status_breakdown %}
+          <div class="mb-3">
+            <div class="d-flex justify-content-between small mb-1"><span>{{ item.label }}</span><strong>{{ item.count }}</strong></div>
+            <div class="progress" role="progressbar" aria-label="{{ item.label }}" aria-valuenow="{{ item.percentage }}" aria-valuemin="0" aria-valuemax="100">
+              <div class="progress-bar bg-success" style="width: {{ item.percentage }}%"></div>
+            </div>
+          </div>
+          {% endfor %}
+        {% else %}
+          <p class="text-muted mb-0">Batch status data will appear when you have access to batches.</p>
+        {% endif %}
+      </div>
+    </div></div>
     <div class="col-lg-7"><div class="content-card h-100"><div class="d-flex justify-content-between align-items-center mb-3"><div><span class="eyebrow">Your records</span><h2 class="h5 mt-1 mb-0">{{ workspace.records_heading }}</h2><p class="small text-muted mb-0">{{ workspace.records_description }}</p></div><a href="{% url 'batches:list' %}">All batches <span aria-hidden="true">→</span></a></div>
       {% if recent_batches %}<div class="table-responsive"><table class="table align-middle"><thead><tr><th>Batch</th><th>Variety</th><th>Status</th><th></th></tr></thead><tbody>
       {% for batch in recent_batches %}<tr><td class="fw-semibold">{{ batch.batch_id }}</td><td>{{ batch.variety }}</td><td><span class="badge text-bg-light">{{ batch.get_status_display }}</span></td><td><a href="{% url 'batches:detail' batch.batch_id %}">Open</a></td></tr>{% endfor %}
@@ -90,10 +107,24 @@
     </div></div>
   </div>
   {% endif %}
-  <div class="content-card mt-4"><div class="mb-3"><span class="eyebrow">Latest updates</span><h2 class="h5 mt-1 mb-0">Recent supply-chain activity</h2></div>
+  <div class="content-card mt-4" id="recent-activity">
+    <div class="d-flex flex-column flex-md-row justify-content-between gap-2 mb-3">
+      <div><span class="eyebrow">Latest updates</span><h2 class="h5 mt-1 mb-0">Recent supply-chain activity{% if selected_batch %} · {{ selected_batch.batch_id }}{% endif %}</h2></div>
+      {% if selected_batch %}<a href="{% url 'dashboard:activity' %}?batch={{ selected_batch.pk }}">View full batch history →</a>{% else %}<a href="{% url 'dashboard:activity' %}">View full history →</a>{% endif %}
+    </div>
+    <form method="get" class="row g-2 align-items-end mb-3">
+      <div class="col-md-6">
+        <label class="form-label" for="{{ batch_filter_form.batch.id_for_label }}">{{ batch_filter_form.batch.label }}</label>
+        {{ batch_filter_form.batch }}
+        {% for error in batch_filter_form.batch.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="col-auto"><button class="btn btn-outline-forest" type="submit">Show activity</button></div>
+      {% if batch_filter_form.is_bound %}<div class="col-auto"><a class="btn btn-link" href="{% url 'dashboard:home' %}#recent-activity">Clear filter</a></div>{% endif %}
+    </form>
+    {% if selected_batch %}<p class="small text-muted">Showing events for this batch only.</p>{% endif %}
     {% if recent_events %}<div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Event</th><th>Batch</th><th>Location</th><th>When</th></tr></thead><tbody>
     {% for event in recent_events %}<tr><td>{{ event.get_event_type_display }}</td><td><a href="{% url 'batches:detail' event.batch.batch_id %}">{{ event.batch.batch_id }}</a></td><td>{{ event.location }}</td><td>{{ event.occurred_at|date:"M j, Y H:i" }}</td></tr>{% endfor %}
-    </tbody></table></div>{% else %}<p class="text-muted mb-0">No events recorded yet.</p>{% endif %}
+    </tbody></table></div>{% else %}<p class="text-muted mb-0">{% if batch_filter_form.errors %}Choose one of your accessible batches to filter the activity.{% elif selected_batch %}No events have been recorded for this batch yet.{% else %}No events recorded yet.{% endif %}</p>{% endif %}
   </div>
   <div class="row g-4 mt-1">
     <div class="col-lg-5"><div class="content-card h-100"><div class="d-flex justify-content-between align-items-start gap-2 mb-3"><div><span class="eyebrow">Submission health</span><h2 class="h5 mt-1 mb-0">Verification status</h2></div><a class="small fw-semibold text-nowrap" href="{% url 'dashboard:blockchain_records' %}">All records →</a></div>
@@ -116,12 +147,16 @@
 <script>
 const labels = JSON.parse(document.getElementById("status-labels").textContent);
 const values = JSON.parse(document.getElementById("status-values").textContent);
-if (values.length) {
+const chartWrap = document.getElementById("statusChartWrap");
+const statusFallback = document.getElementById("statusFallback");
+if (chartWrap && statusFallback && values.length && typeof Chart !== "undefined") {
   new Chart(document.getElementById("statusChart"), {
     type: "doughnut",
     data: { labels, datasets: [{ data: values, backgroundColor: ["#204c37", "#e5ae38", "#829e86", "#bd7445", "#537887", "#b4c6a9"], borderColor: "#fff", borderWidth: 4, hoverOffset: 6 }] },
     options: { responsive: true, maintainAspectRatio: false, cutout: "68%", plugins: { legend: { position: "bottom", labels: { usePointStyle: true, pointStyle: "circle", padding: 18, color: "#526258", font: { family: "Inter, system-ui, sans-serif", size: 12 } } } } }
   });
+  chartWrap.hidden = false;
+  statusFallback.hidden = true;
 }
 </script>
 {% endblock %}

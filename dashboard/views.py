@@ -10,7 +10,29 @@ from batches.models import HoneyBatch, QRCodeRecord, TraceabilityEvent
 from batches.services import visible_batches
 from blockchain_app.models import BlockchainRecord
 
+from .forms import BatchFilterForm
+
 User = get_user_model()
+
+
+def _filtered_batch_events(request, batches):
+    batch_filter_form = BatchFilterForm(
+        request.GET if "batch" in request.GET else None,
+        batches=batches,
+    )
+    events = TraceabilityEvent.objects.filter(batch__in=batches).select_related(
+        "batch",
+        "responsible_user",
+    )
+    selected_batch = None
+    if batch_filter_form.is_bound:
+        if batch_filter_form.is_valid():
+            selected_batch = batch_filter_form.cleaned_data["batch"]
+            if selected_batch:
+                events = events.filter(batch=selected_batch)
+        else:
+            events = events.none()
+    return events, batch_filter_form, selected_batch
 
 
 def _workflow_stages(role, batches):
@@ -139,15 +161,25 @@ def home(request):
             "records_description": "Open a batch to record an update permitted for your role.",
         }
 
-    batch_ids = batches.values("pk")
-    events = TraceabilityEvent.objects.filter(batch_id__in=batch_ids)
+    events, batch_filter_form, selected_batch = _filtered_batch_events(
+        request,
+        batches,
+    )
     status_counts = list(
         batches.values("status").annotate(total=Count("id")).order_by("status")
     )
-    recent_events = events.select_related(
-        "batch",
-        "responsible_user",
-    ).order_by("-occurred_at")[:8]
+    status_total = sum(item["total"] for item in status_counts)
+    status_breakdown = [
+        {
+            "label": item["status"].replace("_", " ").title(),
+            "count": item["total"],
+            "percentage": round(item["total"] * 100 / status_total)
+            if status_total
+            else 0,
+        }
+        for item in status_counts
+    ]
+    recent_events = events.order_by("-occurred_at")[:8]
     blockchain_status_counts = {
         status: 0 for status, _ in BlockchainRecord.Status.choices
     }
@@ -160,8 +192,11 @@ def home(request):
         "batch_count": batches.count(),
         "event_count": events.count(),
         "recent_events": recent_events,
+        "batch_filter_form": batch_filter_form,
+        "selected_batch": selected_batch,
         "status_labels": json.dumps([item["status"].replace("_", " ").title() for item in status_counts]),
         "status_values": json.dumps([item["total"] for item in status_counts]),
+        "status_breakdown": status_breakdown,
         "recent_batches": batches.order_by("-created_at")[:6],
         "blockchain_status_counts": blockchain_status_counts,
         "recent_blockchain_records": BlockchainRecord.objects.filter(
@@ -186,12 +221,19 @@ def home(request):
 
 @login_required
 def activity(request):
-    events = (
-        TraceabilityEvent.objects.filter(batch__in=visible_batches(request.user))
-        .select_related("batch", "responsible_user")
-        .order_by("-occurred_at")[:100]
+    events, batch_filter_form, selected_batch = _filtered_batch_events(
+        request,
+        visible_batches(request.user),
     )
-    return render(request, "dashboard/activity.html", {"events": events})
+    return render(
+        request,
+        "dashboard/activity.html",
+        {
+            "events": events.order_by("-occurred_at")[:100],
+            "batch_filter_form": batch_filter_form,
+            "selected_batch": selected_batch,
+        },
+    )
 
 
 @login_required

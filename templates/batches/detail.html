@@ -3,7 +3,7 @@
 {% block content %}
 <section class="page-heading"><div class="container py-4 py-lg-5 d-flex flex-column flex-lg-row justify-content-between gap-4">
   <div><span class="eyebrow">Batch record</span><h1 class="display-6 fw-bold mt-2 mb-2">{{ batch.batch_id }}</h1><p class="mb-0"><span class="badge text-bg-light">{{ batch.get_status_display }}</span> <span class="text-muted ms-2">Created {{ batch.created_at|date:"M j, Y" }}</span></p></div>
-  <div class="d-flex align-items-start gap-2"><a class="btn btn-outline-forest" href="{% url 'verification:verify' batch.batch_id %}">Public verification</a>{% if batch.qr_code %}<a class="btn btn-forest" href="{% url 'batches:qr_download' batch.batch_id %}">Download QR</a>{% endif %}</div>
+  <div class="d-flex align-items-start flex-wrap gap-2"><a class="btn btn-outline-forest" href="{% url 'verification:verify' batch.batch_id %}">Public verification</a>{% if batch.qr_code %}<a class="btn btn-forest" href="{% url 'batches:qr_download' batch.batch_id %}">Download QR</a>{% endif %}{% if can_assign %}<a class="btn btn-outline-danger" href="{% url 'batches:delete' batch.batch_id %}">Delete batch</a>{% endif %}</div>
 </div></section>
 <section class="container pb-5">
   <div class="row g-4">
@@ -23,9 +23,15 @@
       <div class="content-card mt-4">
         <h2 class="h5">Supply-chain participants</h2>
         {% if assignments %}
-        <ul class="mb-3">
+        <ul class="list-unstyled mb-3">
           {% for assignment in assignments %}
-          <li>{{ assignment.user.get_full_name|default:assignment.user.username }} — {{ assignment.user.get_role_display }}</li>
+          <li class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-1">
+            <span>{{ assignment.user.get_full_name|default:assignment.user.username }} — {{ assignment.user.get_role_display }}</span>
+            <form method="post" action="{% url 'batches:unassign' batch.batch_id assignment.pk %}">
+              {% csrf_token %}
+              <button class="btn btn-sm btn-outline-danger" type="submit">Remove access</button>
+            </form>
+          </li>
           {% endfor %}
         </ul>
         {% else %}

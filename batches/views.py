@@ -1,14 +1,21 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.http import FileResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.views.decorators.http import require_http_methods, require_POST
 
 from accounts.models import User
 from blockchain_app.services import verify_batch_commitment
 
-from .forms import BatchAssignmentForm, HoneyBatchForm, TraceabilityEventForm
-from .models import HoneyBatch
+from .forms import (
+    BatchAssignmentForm,
+    BatchDeleteConfirmationForm,
+    HoneyBatchForm,
+    TraceabilityEventForm,
+)
+from .models import BatchAssignment, HoneyBatch, TraceabilityEvent
 from .services import (
     assign_batch,
     add_traceability_event,
@@ -115,6 +122,66 @@ def batch_detail(request, batch_id):
             "can_manage": can_manage_batch(request.user, batch),
             "blockchain_status": verify_batch_commitment(batch),
         },
+    )
+
+
+@login_required
+@require_POST
+def batch_unassign(request, batch_id, assignment_id):
+    if request.user.role != User.Role.BEEKEEPER:
+        return HttpResponseForbidden("Only the beekeeper who owns this batch can remove participants.")
+    batch = get_object_or_404(
+        HoneyBatch,
+        batch_id=batch_id,
+        beekeeper=request.user,
+    )
+    assignment = get_object_or_404(
+        BatchAssignment,
+        pk=assignment_id,
+        batch=batch,
+    )
+    participant = assignment.user
+    assignment.delete()
+    messages.success(request, f"{participant} no longer has access to this batch.")
+    return redirect("batches:detail", batch_id=batch.batch_id)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def batch_delete(request, batch_id):
+    if request.user.role != User.Role.BEEKEEPER:
+        return HttpResponseForbidden("Only beekeepers can delete their own batches.")
+    batch = get_object_or_404(
+        HoneyBatch,
+        batch_id=batch_id,
+        beekeeper=request.user,
+    )
+    form = BatchDeleteConfirmationForm(
+        request.POST if request.method == "POST" else None,
+        expected_batch_id=batch.batch_id,
+    )
+    if request.method == "POST" and form.is_valid():
+        qr_code = getattr(batch, "qr_code", None)
+        image_name = qr_code.image.name if qr_code else ""
+        image_storage = qr_code.image.storage if qr_code else None
+        with transaction.atomic():
+            TraceabilityEvent.objects.filter(batch=batch).update(corrects=None)
+            TraceabilityEvent.objects.filter(batch=batch).delete()
+            batch.delete()
+            if image_name and image_storage is not None:
+                transaction.on_commit(
+                    lambda: image_storage.delete(image_name)
+                )
+        messages.success(
+            request,
+            f"Batch {batch.batch_id} and its local history were deleted. "
+            "Any blockchain transaction remains permanent.",
+        )
+        return redirect("batches:list")
+    return render(
+        request,
+        "batches/delete_confirm.html",
+        {"batch": batch, "form": form},
     )
 
 

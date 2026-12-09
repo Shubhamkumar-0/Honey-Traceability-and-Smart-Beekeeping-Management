@@ -97,6 +97,9 @@ class DashboardTests(TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertContains(response, visible_batch_id)
                 self.assertNotContains(response, "HC-PRIVATE-002")
+        blockchain_response = self.client.get(reverse("dashboard:blockchain_records"))
+        self.assertContains(blockchain_response, "Not applicable (local mock)")
+        self.assertContains(blockchain_response, "No block (local mock)")
 
     def test_administrator_dashboard_includes_platform_totals(self):
         administrator = User.objects.create_user(
@@ -152,6 +155,71 @@ class DashboardTests(TestCase):
                 )
                 self.assertContains(response, "HC-ACCESSIBLE-001")
                 self.assertNotContains(response, "HC-PRIVATE-002")
+
+    def test_dashboard_status_fallback_shows_batch_counts_without_chart_javascript(self):
+        self.client.force_login(self.beekeeper)
+
+        response = self.client.get(reverse("dashboard:home"))
+
+        self.assertEqual(
+            response.context["status_breakdown"],
+            [{"label": "Harvested", "count": 1, "percentage": 100}],
+        )
+        self.assertContains(response, "Harvested")
+        self.assertContains(response, "width: 100%")
+
+    def test_dashboard_and_history_filter_events_to_one_batch(self):
+        second_batch = self.create_batch("HC-ACCESSIBLE-003", self.beekeeper)
+        TraceabilityEvent.objects.create(
+            batch=self.batch,
+            event_type=TraceabilityEvent.EventType.QUALITY,
+            location="Selected batch location",
+            responsible_user=self.beekeeper,
+            description="Selected batch event.",
+        )
+        TraceabilityEvent.objects.create(
+            batch=second_batch,
+            event_type=TraceabilityEvent.EventType.QUALITY,
+            location="Other batch location",
+            responsible_user=self.beekeeper,
+            description="Other batch event.",
+        )
+        self.client.force_login(self.beekeeper)
+        query = {"batch": self.batch.pk}
+
+        dashboard_response = self.client.get(
+            reverse("dashboard:home"),
+            query,
+        )
+        self.assertEqual(dashboard_response.context["event_count"], 1)
+        self.assertContains(dashboard_response, "Selected batch location")
+        self.assertNotContains(dashboard_response, "Other batch location")
+
+        history_response = self.client.get(
+            reverse("dashboard:activity"),
+            query,
+        )
+        self.assertContains(history_response, "Selected batch location")
+        self.assertNotContains(history_response, "Other batch location")
+
+    def test_batch_filter_cannot_show_another_users_events(self):
+        TraceabilityEvent.objects.create(
+            batch=self.other_batch,
+            event_type=TraceabilityEvent.EventType.QUALITY,
+            location="Private batch location",
+            responsible_user=self.other_beekeeper,
+            description="Private batch event.",
+        )
+        self.client.force_login(self.beekeeper)
+
+        response = self.client.get(
+            reverse("dashboard:activity"),
+            {"batch": self.other_batch.pk},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Select a valid choice")
+        self.assertNotContains(response, "Private batch location")
 
     def test_processor_and_distributor_dashboards_show_distinct_work_queues(self):
         processor = User.objects.create_user(

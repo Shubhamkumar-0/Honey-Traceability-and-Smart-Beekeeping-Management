@@ -14,7 +14,7 @@ from accounts.models import BeekeeperProfile
 from blockchain_app.models import BlockchainRecord
 from blockchain_app.services import calculate_batch_hash, register_batch_commitment
 
-from .models import BatchAssignment, HoneyBatch, TraceabilityEvent
+from .models import BatchAssignment, HoneyBatch, QRCodeRecord, TraceabilityEvent
 
 User = get_user_model()
 
@@ -215,6 +215,142 @@ class BatchWorkflowTests(TestCase):
                 user=another_processor,
             ).exists()
         )
+
+    def test_beekeeper_can_remove_participant_access_without_deleting_history(self):
+        batch = self.create_batch("HC-UNASSIGN-001", self.beekeeper)
+        processor = User.objects.create_user(
+            username="unassigned-processor",
+            email="unassigned-processor@example.test",
+            password="A-strong-test-password-2026",
+            role=User.Role.PROCESSOR,
+        )
+        assignment = BatchAssignment.objects.create(
+            batch=batch,
+            user=processor,
+            assigned_by=self.beekeeper,
+        )
+        event = TraceabilityEvent.objects.create(
+            batch=batch,
+            event_type=TraceabilityEvent.EventType.HARVESTED,
+            location="Apiary",
+            responsible_user=self.beekeeper,
+            description="Harvest recorded.",
+        )
+        self.client.force_login(self.beekeeper)
+
+        response = self.client.post(
+            reverse(
+                "batches:unassign",
+                args=(batch.batch_id, assignment.pk),
+            )
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("batches:detail", args=(batch.batch_id,)),
+        )
+        self.assertFalse(BatchAssignment.objects.filter(pk=assignment.pk).exists())
+        self.assertTrue(HoneyBatch.objects.filter(pk=batch.pk).exists())
+        self.assertTrue(TraceabilityEvent.objects.filter(pk=event.pk).exists())
+
+    def test_beekeeper_can_delete_owned_batch_after_typed_confirmation(self):
+        batch = self.create_batch("HC-DELETE-001", self.beekeeper)
+        participant = User.objects.create_user(
+            username="delete-participant",
+            email="delete-participant@example.test",
+            password="A-strong-test-password-2026",
+            role=User.Role.PROCESSOR,
+        )
+        BatchAssignment.objects.create(
+            batch=batch,
+            user=participant,
+            assigned_by=self.beekeeper,
+        )
+        original_event = TraceabilityEvent.objects.create(
+            batch=batch,
+            event_type=TraceabilityEvent.EventType.HARVESTED,
+            location="Apiary",
+            responsible_user=self.beekeeper,
+            description="Harvest recorded.",
+        )
+        correction = TraceabilityEvent.objects.create(
+            batch=batch,
+            event_type=TraceabilityEvent.EventType.CORRECTION,
+            location="Apiary",
+            responsible_user=self.beekeeper,
+            description="Corrected harvest record.",
+            corrects=original_event,
+        )
+        QRCodeRecord.objects.create(
+            batch=batch,
+            image="qr_codes/delete-test.png",
+            verification_url="https://example.test/verify/HC-DELETE-001/",
+        )
+        blockchain_record = BlockchainRecord.objects.create(
+            batch=batch,
+            batch_hash="a" * 64,
+            status=BlockchainRecord.Status.MOCK,
+        )
+        self.client.force_login(self.beekeeper)
+        delete_url = reverse("batches:delete", args=(batch.batch_id,))
+
+        confirmation_response = self.client.get(delete_url)
+        self.assertEqual(confirmation_response.status_code, 200)
+        self.assertContains(confirmation_response, "cannot be deleted there")
+
+        invalid_response = self.client.post(
+            delete_url,
+            {"confirmation": "not-the-batch-id"},
+        )
+        self.assertEqual(invalid_response.status_code, 200)
+        self.assertTrue(HoneyBatch.objects.filter(pk=batch.pk).exists())
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                delete_url,
+                {"confirmation": batch.batch_id},
+            )
+
+        self.assertRedirects(response, reverse("batches:list"))
+        self.assertFalse(HoneyBatch.objects.filter(pk=batch.pk).exists())
+        self.assertFalse(TraceabilityEvent.objects.filter(pk__in=(original_event.pk, correction.pk)).exists())
+        self.assertFalse(BatchAssignment.objects.filter(batch=batch).exists())
+        self.assertFalse(QRCodeRecord.objects.filter(batch=batch).exists())
+        self.assertFalse(BlockchainRecord.objects.filter(pk=blockchain_record.pk).exists())
+
+    def test_user_cannot_remove_or_delete_another_beekeepers_batch(self):
+        batch = self.create_batch("HC-OTHER-OWNER-001", self.beekeeper)
+        processor = User.objects.create_user(
+            username="unauthorized-processor",
+            email="unauthorized-processor@example.test",
+            password="A-strong-test-password-2026",
+            role=User.Role.PROCESSOR,
+        )
+        assignment = BatchAssignment.objects.create(
+            batch=batch,
+            user=processor,
+            assigned_by=self.beekeeper,
+        )
+        other_beekeeper = User.objects.create_user(
+            username="other-owner",
+            email="other-owner@example.test",
+            password="A-strong-test-password-2026",
+            role=User.Role.BEEKEEPER,
+        )
+        self.client.force_login(other_beekeeper)
+
+        delete_response = self.client.post(
+            reverse("batches:delete", args=(batch.batch_id,)),
+            {"confirmation": batch.batch_id},
+        )
+        unassign_response = self.client.post(
+            reverse("batches:unassign", args=(batch.batch_id, assignment.pk))
+        )
+
+        self.assertEqual(delete_response.status_code, 404)
+        self.assertEqual(unassign_response.status_code, 404)
+        self.assertTrue(HoneyBatch.objects.filter(pk=batch.pk).exists())
+        self.assertTrue(BatchAssignment.objects.filter(pk=assignment.pk).exists())
 
     def test_assigned_processor_can_record_processing_event(self):
         batch = HoneyBatch.objects.create(beekeeper=self.beekeeper, **self.batch_payload())

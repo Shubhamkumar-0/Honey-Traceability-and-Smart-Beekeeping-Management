@@ -1,8 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Traceability history | Honey Chain{% endblock %}
 {% block content %}
-<section class="page-heading"><div class="container py-4 py-lg-5"><span class="eyebrow">Supply-chain history</span><h1 class="display-6 fw-bold mt-2 mb-2">Traceability events</h1><p class="mb-0">Recent updates for batches you own or are assigned to.</p></div></section>
+<section class="page-heading"><div class="container py-4 py-lg-5"><span class="eyebrow">Supply-chain history</span><h1 class="display-6 fw-bold mt-2 mb-2">Traceability events{% if selected_batch %} · {{ selected_batch.batch_id }}{% endif %}</h1><p class="mb-0">{% if selected_batch %}Showing events for {{ selected_batch.batch_id }} ({{ selected_batch.variety }}) only.{% else %}Recent updates for batches you own or are assigned to.{% endif %}</p></div></section>
 <section class="container py-4 py-lg-5">
+  <form method="get" class="content-card row g-2 align-items-end mb-4">
+    <div class="col-md-6">
+      <label class="form-label" for="{{ batch_filter_form.batch.id_for_label }}">{{ batch_filter_form.batch.label }}</label>
+      {{ batch_filter_form.batch }}
+      {% for error in batch_filter_form.batch.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+    </div>
+    <div class="col-auto"><button class="btn btn-outline-forest" type="submit">Show history</button></div>
+    {% if batch_filter_form.is_bound %}<div class="col-auto"><a class="btn btn-link" href="{% url 'dashboard:activity' %}">Clear filter</a></div>{% endif %}
+  </form>
   <div class="content-card">
     {% if events %}
       <div class="table-responsive"><table class="table align-middle">
@@ -20,7 +29,7 @@
         </tbody>
       </table></div>
     {% else %}
-      <div class="empty-state"><span class="feature-icon mx-auto">T</span><h2 class="h5">No activity yet</h2><p class="mb-0">Events for your accessible batches will appear here.</p></div>
+      <div class="empty-state"><span class="feature-icon mx-auto">T</span><h2 class="h5">No activity yet</h2><p class="mb-0">{% if batch_filter_form.errors %}Choose one of your accessible batches to filter the history.{% elif selected_batch %}This batch has no recorded events yet.{% else %}Events for your accessible batches will appear here.{% endif %}</p></div>
     {% endif %}
   </div>
 </section>

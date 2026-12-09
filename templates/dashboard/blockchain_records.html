@@ -7,15 +7,15 @@
   <div class="content-card">
     {% if blockchain_records %}
       <div class="table-responsive"><table class="table align-middle">
-        <thead><tr><th>Batch</th><th>Commitment status</th><th>Network</th><th>Transaction</th><th>Block time</th></tr></thead>
+        <thead><tr><th>Batch</th><th>Commitment status</th><th>Network</th><th>Transaction hash</th><th>Block timestamp</th></tr></thead>
         <tbody>
           {% for record in blockchain_records %}
             <tr>
               <td><a class="fw-semibold text-nowrap" href="{% url 'batches:detail' record.batch.batch_id %}">{{ record.batch.batch_id }}</a><div class="small text-muted">{{ record.batch.variety }}</div></td>
               <td><span class="record-status record-status-{{ record.status }}">{{ record.get_status_display }}</span></td>
               <td>{% if record.chain_id == 11155111 %}Sepolia{% elif record.status == "mock" %}Local mock{% else %}Not submitted{% endif %}</td>
-              <td>{% if record.transaction_hash %}<code class="small text-break">{{ record.transaction_hash }}</code>{% elif record.status == "failed" %}<span class="small text-danger">Submission failed</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
-              <td class="text-nowrap">{% if record.transaction_timestamp %}{{ record.transaction_timestamp|date:"M j, Y · H:i" }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+              <td>{% if record.transaction_hash %}<code class="small text-break">{{ record.transaction_hash }}</code>{% elif record.status == "mock" %}<span class="small text-muted">Not applicable (local mock)</span>{% elif record.status == "failed" %}<span class="small text-danger">Submission failed</span>{% elif record.status == "pending" %}<span class="small text-muted">Awaiting submission</span>{% else %}<span class="small text-muted">Unavailable</span>{% endif %}</td>
+              <td class="text-nowrap">{% if record.transaction_timestamp %}{{ record.transaction_timestamp|date:"M j, Y · H:i" }}{% elif record.status == "mock" %}<span class="small text-muted">No block (local mock)</span>{% elif record.status == "failed" %}<span class="small text-muted">Unavailable (failed)</span>{% elif record.status == "pending" %}<span class="small text-muted">Available after confirmation</span>{% else %}<span class="small text-muted">Timestamp unavailable</span>{% endif %}</td>
             </tr>
             {% if record.status == "failed" %}<tr><td colspan="5"><span class="small text-danger">Registration failed. Ask an administrator to review the system logs.</span></td></tr>{% endif %}
           {% endfor %}

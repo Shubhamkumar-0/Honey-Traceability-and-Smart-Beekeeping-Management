@@ -13,6 +13,9 @@ integrate IoT sensors.
   administrator accounts are managed separately.
 - Beekeepers can assign their batches to registered processors and distributors
   from the batch page; participants see only batches assigned to them.
+- Beekeepers can remove participant access and permanently delete their own
+  batches after typing the batch ID; any committed blockchain transaction
+  remains immutable.
 - Batch registration with generated identifiers, harvest and quality details,
   QR-code generation, and downloadable QR images.
 - Assigned supply-chain events with role-specific event permissions and
@@ -22,7 +25,7 @@ integrate IoT sensors.
 - Role-scoped dashboard counts, recent activity, batch status, and a chart;
   separate workspace pages for traceability history, QR codes, and blockchain
   submissions, with processing and distribution work queues for assigned
-  batches.
+  batches and per-batch activity filters.
 - Administrator dashboard totals and Django admin tools for user, batch,
   assignment, traceability, QR, and blockchain-record management.
 - Django admin, SQLite development storage, and PostgreSQL-compatible settings.

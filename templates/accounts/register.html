@@ -8,15 +8,15 @@
         <div class="row g-0">
           <aside class="col-md-4">
             <div class="auth-panel d-flex flex-column justify-content-between">
-              <div><span class="eyebrow">Join the network</span><h2 class="h2 mt-3">Start with a better record.</h2><p class="mt-3 mb-0">Create a beekeeper account to register harvests and share traceable batch records.</p></div>
-              <p class="small mt-5 mb-0">Other participant roles are assigned by an administrator.</p>
+              <div><span class="eyebrow">Join the network</span><h2 class="h2 mt-3">Start with a better record.</h2><p class="mt-3 mb-0">Create an account to take part in honey supply-chain traceability.</p></div>
+              <p class="small mt-5 mb-0">Administrator accounts are managed separately.</p>
             </div>
           </aside>
           <div class="col-md-8 auth-content">
-            <span class="eyebrow">Beekeeper / producer</span>
+            <span class="eyebrow">Participant registration</span>
             <h1 class="h2 mt-2">Create your account</h1>
-            <p class="text-muted mb-4">Add your details below. You can update your profile after registration.</p>
-            <form method="post">{% csrf_token %}{% include "includes/form_fields.html" %}<button class="btn btn-forest w-100 mt-2" type="submit">Create beekeeper account</button></form>
+            <p class="text-muted mb-4">Choose your participant role and add your details below.</p>
+            <form method="post">{% csrf_token %}{% include "includes/form_fields.html" %}<button class="btn btn-forest w-100 mt-2" type="submit">Create account</button></form>
             <p class="mt-4 mb-0">Already registered? <a href="{% url 'accounts:login' %}">Log in</a></p>
           </div>
         </div>
@@ -24,4 +24,25 @@
     </div>
   </div>
 </section>
+{% endblock %}
+{% block scripts %}
+{{ block.super }}
+<script>
+  (function () {
+    const roleField = document.getElementById("id_role");
+    const locationField = document.getElementById("id_location");
+    if (!roleField || !locationField) return;
+
+    const locationGroup = locationField.closest(".mb-3");
+    const hasLocationErrors = {{ form.location.errors|yesno:"true,false" }};
+    function updateLocationField() {
+      const needsLocation = roleField.value === "beekeeper";
+      locationGroup.hidden = !needsLocation && !hasLocationErrors;
+      locationField.required = needsLocation;
+    }
+
+    roleField.addEventListener("change", updateLocationField);
+    updateLocationField();
+  }());
+</script>
 {% endblock %}

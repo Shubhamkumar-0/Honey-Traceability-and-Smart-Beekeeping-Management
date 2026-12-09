@@ -183,3 +183,7 @@ class QRCodeRecord(models.Model):
 
     def __str__(self):
         return f"QR code for {self.batch.batch_id}"
+
+
+
+

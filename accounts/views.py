@@ -15,7 +15,7 @@ def register(request):
     if request.method == "POST" and form.is_valid():
         user = form.save()
         login(request, user)
-        messages.success(request, "Your beekeeper account is ready.")
+        messages.success(request, "Your account is ready.")
         return redirect("dashboard:home")
     return render(request, "accounts/register.html", {"form": form})
 

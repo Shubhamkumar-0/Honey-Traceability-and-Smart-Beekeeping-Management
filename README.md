@@ -9,8 +9,8 @@ integrate IoT sensors.
 
 ## Features
 
-- Account registration, login, beekeeper profiles, and role-based access for
-  administrators, beekeepers, processors, and distributors.
+- Public account registration for beekeepers, processors, and distributors;
+  administrator accounts are managed separately.
 - Batch registration with generated identifiers, harvest and quality details,
   QR-code generation, and downloadable QR images.
 - Assigned supply-chain events with role-specific event permissions and

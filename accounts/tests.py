@@ -21,6 +21,7 @@ class RegistrationTests(TestCase):
                 "last_name": "Rao",
                 "email": "asha@example.test",
                 "phone": "555-0101",
+                "role": User.Role.BEEKEEPER,
                 "location": "Coorg",
                 "password1": "A-strong-test-password-2026",
                 "password2": "A-strong-test-password-2026",
@@ -31,6 +32,65 @@ class RegistrationTests(TestCase):
         self.assertEqual(user.role, User.Role.BEEKEEPER)
         self.assertTrue(user.check_password("A-strong-test-password-2026"))
         self.assertTrue(BeekeeperProfile.objects.filter(user=user, location="Coorg").exists())
+
+    def test_registration_allows_processor_and_distributor_without_beekeeper_profiles(self):
+        for role, username in (
+            (User.Role.PROCESSOR, "processor"),
+            (User.Role.DISTRIBUTOR, "distributor"),
+        ):
+            with self.subTest(role=role):
+                response = self.client.post(
+                    reverse("accounts:register"),
+                    {
+                        "username": username,
+                        "email": f"{username}@example.test",
+                        "role": role,
+                        "password1": "A-strong-test-password-2026",
+                        "password2": "A-strong-test-password-2026",
+                    },
+                )
+                self.assertRedirects(response, reverse("dashboard:home"))
+                user = User.objects.get(username=username)
+                self.assertEqual(user.role, role)
+                self.assertFalse(
+                    BeekeeperProfile.objects.filter(user=user).exists()
+                )
+                self.client.logout()
+
+    def test_registration_does_not_allow_public_administrator_signup(self):
+        response = self.client.post(
+            reverse("accounts:register"),
+            {
+                "username": "public-admin",
+                "email": "public-admin@example.test",
+                "role": User.Role.ADMIN,
+                "location": "Coorg",
+                "password1": "A-strong-test-password-2026",
+                "password2": "A-strong-test-password-2026",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("role", response.context["form"].errors)
+        self.assertFalse(User.objects.filter(username="public-admin").exists())
+
+    def test_beekeeper_registration_requires_location(self):
+        response = self.client.post(
+            reverse("accounts:register"),
+            {
+                "username": "keeper-without-location",
+                "email": "keeper-without-location@example.test",
+                "role": User.Role.BEEKEEPER,
+                "password1": "A-strong-test-password-2026",
+                "password2": "A-strong-test-password-2026",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("location", response.context["form"].errors)
+        self.assertFalse(
+            User.objects.filter(username="keeper-without-location").exists()
+        )
 
     def test_login_authenticates_registered_user(self):
         user = User.objects.create_user(

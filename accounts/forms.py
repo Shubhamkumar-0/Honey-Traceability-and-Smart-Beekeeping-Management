@@ -9,24 +9,54 @@ from .models import BeekeeperProfile, User
 class RegistrationForm(UserCreationForm):
     email = forms.EmailField()
     phone = forms.CharField(max_length=30, required=False)
-    location = forms.CharField(max_length=200)
+    role = forms.ChoiceField(
+        choices=tuple(
+            (value, label)
+            for value, label in User.Role.choices
+            if value != User.Role.ADMIN
+        ),
+        initial=User.Role.BEEKEEPER,
+    )
+    location = forms.CharField(
+        max_length=200,
+        required=False,
+        help_text="Required for beekeeper / producer accounts.",
+    )
 
     class Meta(UserCreationForm.Meta):
         model = User
-        fields = ("username", "first_name", "last_name", "email", "phone", "location")
+        fields = (
+            "username",
+            "first_name",
+            "last_name",
+            "email",
+            "phone",
+            "role",
+            "location",
+        )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        selected_role = (
+            self.data.get(self.add_prefix("role"))
+            if self.is_bound
+            else self.fields["role"].initial
+        )
+        self.fields["location"].required = selected_role == User.Role.BEEKEEPER
         apply_form_control_classes(self)
 
     def save(self, commit=True):
         user = super().save(commit=False)
         user.email = self.cleaned_data["email"]
         user.phone = self.cleaned_data["phone"]
-        user.role = User.Role.BEEKEEPER
+        user.role = self.cleaned_data["role"]
         if commit:
             user.save()
-            BeekeeperProfile.objects.create(user=user, location=self.cleaned_data["location"])
+            if user.role == User.Role.BEEKEEPER:
+                BeekeeperProfile.objects.create(
+                    user=user,
+                    location=self.cleaned_data["location"],
+                )
         return user
 
 
